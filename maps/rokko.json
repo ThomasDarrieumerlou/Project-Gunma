@@ -1,0 +1,19 @@
+{
+  "name": "Mont Rokko",
+  "road": "Route 16, Hyogo",
+  "arrival": "Takarazuka",
+  "source": "japan",
+  "region": "hyogo",
+  "route": {
+    "ref": "16",
+    "bbox": [34.73, 135.17, 34.81, 135.36],
+    "nodes": [3776863003, 1499492943],
+    "laneWidths": { "Route 16": [{ "width": 3 }], "Route 16;82": [{ "width": 3.5 }] },
+    "places": { "宝殿橋": "Pont Hoden" },
+    "destinations": [
+      { "name": "宝塚", "latin": "Takarazuka", "ends": [{ "at": [34.78267, 135.30204], "beyond": 6746 }, { "at": [34.78152, 135.27249], "beyond": 11709 }] },
+      { "name": "芦屋", "latin": "Ashiya", "ends": [{ "at": [34.78267, 135.30204], "beyond": 8672 }, { "at": [34.78152, 135.27249], "beyond": 11601 }] },
+      { "name": "神戸", "latin": "Kobe", "ends": [{ "at": [34.78152, 135.27249], "beyond": 23228 }, { "at": [34.78267, 135.30204], "beyond": 20360 }] }
+    ]
+  }
+}

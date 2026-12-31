@@ -2,7 +2,8 @@
 
 Jeu de course arcade original, de jour comme de nuit, sur de vraies routes de montagne reconstruites depuis des données réelles.
 
-Deux modes par map : **Chrono**, sur la descente, et **Balade libre**, sur toutes les routes, sans chrono ni arrivée.
+Trois descentes : le mont Haruna depuis le col de Yaseone, le mont Akagi de l'office de tourisme au parking Himeyuri, et le mont Rokko.
+Deux modes : **Chrono**, sur la descente, et **Balade libre**, depuis le même départ, sur toutes les routes, sans chrono ni arrivée.
 
 ```sh
 npm install
@@ -143,7 +144,8 @@ ou PlayStation). `src/gamepad/` :
 
 Un bouton équivaut à une touche : une nouvelle touche du jeu n'a besoin que d'une ligne dans `DRIVING`. Dans les menus, la croix déplace la
 sélection (`focus.ts`) ; un panneau posé par-dessus porte `data-pad-scope`, et son bouton de retour `data-pad-back`. Seules les manettes que le
-navigateur reconnaît (`mapping: 'standard'`) sont lues.
+navigateur reconnaît (`mapping: 'standard'`) sont lues. Firefox et ses dérivés (Zen) lisent la manette mais ne la font pas
+vibrer : le menu le dit.
 
 ## Caméra
 
@@ -618,8 +620,10 @@ dans un contour imprécis sont écartés (`STEEP`, `CLIFF`). Un test compare les
 ### Plusieurs routes, lac et ville
 
 `maps/haruna.json` montre la forme complète. Sans `ref`, `nodes` liste les nœuds par lesquels passe la route principale, et
-`roads` les autres routes, chacune avec son nom et ses nœuds. `race` donne le départ et l'arrivée du chrono sur la route
-principale. Les routes qui se touchent sont raccordées toutes seules : même hauteur, marquage et glissières ouverts au
+`roads` les autres routes, chacune avec son nom et ses nœuds. `stages` liste les parcours de chrono, proposés un par un sur le GPS :
+`start` et `finish` en latitude et longitude, `on` le nom de la route si ce n'est pas la principale. Le sens suit les deux points, même à
+rebours de la route. Un parcours modifié doit changer d'`id`, car ses records portent ce nom. Sans `stages`, toute la route principale
+est chronométrée. Les routes qui se touchent sont raccordées toutes seules : même hauteur, marquage et glissières ouverts au
 carrefour. Les lacs et les bâtiments de la zone sont alors ajoutés d'office.
 
 La map relie les monts Haruna et Akagi, 153 km de routes :

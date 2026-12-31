@@ -7,7 +7,7 @@ import { findNearest } from './worldMap'
 it.each(['haruna', 'rokko'])('gives a place on the map and a road point to every icon of %s', (id) => {
   const data = JSON.parse(readFileSync(`public/maps/${id}/track.json`, 'utf8')) as MapData
   const icons = listIcons(data, (x, z) => findNearest(data.roads, x, z, 200))
-  expect(icons.filter(({ category }) => category === 'race')).toHaveLength(2)
+  expect(icons.filter(({ category }) => category === 'race')).toHaveLength(2 * data.stages.length)
   expect(icons.filter(({ category }) => category === 'parking')).toHaveLength(data.parkings.filter(({ isStation }) => !isStation).length)
   for (const { category, name, x, z, road, index } of icons) {
     expect(iconStyles[category]).toBeDefined()

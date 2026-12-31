@@ -1,7 +1,7 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './map.css'
-import type { MapData, PathKind } from '../game/track'
+import { stagePoints, type MapData, type PathKind } from '../game/track'
 import type { Area } from '../game/view/View'
 import { iconStyles, type IconCategory, type MapIcon, type Spot } from '../mapIcons'
 import { declutter, findNearest, thin, type Mark } from '../worldMap'
@@ -112,7 +112,7 @@ export class MapView {
     // Below the roads, whatever the order in which they are switched on.
     for (const [name, order] of [['relief', 240], ['sky', 250], ['buildings', 300], ['paths', 310]] as const) map.createPane(name).style.zIndex = `${order}`
     this.sky = this.createSky()
-    this.trip = L.polyline(this.toPath(data.roads[0]!.points.slice(data.stage.from, data.stage.to + 1)), { color: trip, weight: 6, interactive: false })
+    this.trip = L.polyline(data.stages.map((stage) => this.toPath(stagePoints(data, stage))), { color: trip, weight: 6, interactive: false })
     L.polygon(data.parkings.map(({ outline }) => [outline.map(([x, z]) => this.toLatLng(x, z))]), { pane: 'buildings', stroke: false, fillColor: mapSettings.parking, fillOpacity: 1, interactive: false }).addTo(this.roads)
     this.drawRoads()
     this.names.addTo(map)

@@ -1,5 +1,14 @@
 import { PLAIN, type Roadside, type Soil } from './roadsides.ts'
 import type { VegetationLayout } from './vegetation.ts'
+/** A time attack: part of a road, as road points. From the higher number to the lower one, the road is driven backwards. */
+export interface Stage {
+  id: string
+  name: string
+  road: number
+  from: number
+  to: number
+}
+
 /** A whole map, as written by scripts/build-map. */
 export interface MapData {
   projection: Projection
@@ -7,8 +16,8 @@ export interface MapData {
   landmarks: Landmark[]
   /** The main road comes first. */
   roads: RoadData[]
-  /** Part of the main road used by the time attack, as road points. */
-  stage: { from: number; to: number }
+  /** The time attacks. The first one belongs to the main road. */
+  stages: Stage[]
   terrain: TerrainLayout
   vegetation: VegetationLayout
   water: Water[]
@@ -23,6 +32,9 @@ export interface MapData {
   branches: Branch[]
   sights: Sights
 }
+
+/** The road of a time attack, whichever way it is driven. */
+export const stagePoints = ({ roads }: Pick<MapData, 'roads'>, { road, from, to }: Stage): RoadData['points'] => roads[road]!.points.slice(Math.min(from, to), Math.max(from, to) + 1)
 
 export type PathKind = 'road' | 'track' | 'path'
 
@@ -126,6 +138,8 @@ export interface Place {
   /** Index of the road in the map, and of its point. */
   road: number
   index: number
+  /** The start or the finish of a time attack. A place can stand at the same spot. */
+  isStageEnd?: boolean
 }
 
 export type LandmarkKind =

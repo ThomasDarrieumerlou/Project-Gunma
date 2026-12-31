@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
-import type { MapInfo } from '../../game/maps'
+import type { Course } from '../../game/maps'
 import type { Rect } from '../../home/HomeScene'
 
 /** The screen of the satnav, laid over the one of the car. Every size follows its height. */
-const props = defineProps<{ maps: MapInfo[]; rect: Rect; picked: MapInfo }>()
-defineEmits<{ pick: [map: MapInfo] }>()
+const props = defineProps<{ courses: Course[]; rect: Rect; picked: Course }>()
+defineEmits<{ pick: [course: Course] }>()
 
 const shown = ref(props.picked)
-const kilometres = (metres: number) => Math.round(metres / 1000).toLocaleString('fr-FR')
+const kilometres = (metres: number) => (metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 const drawing = computed(() => {
-  const lines = shown.value.outline
+  const lines = [...shown.value.map.outline, shown.value.stage.outline]
   const [xs, zs] = [0, 1].map((axis) => lines.flatMap((line) => line.map((point) => point[axis]!))) as [number[], number[]]
   const [left, top] = [Math.min(...xs), Math.min(...zs)]
   const [width, height] = [Math.max(...xs) - left, Math.max(...zs) - top]
@@ -29,14 +29,13 @@ onMounted(() => list.value?.querySelector<HTMLElement>('[data-pad-first]')?.focu
   <section class="satnav" aria-label="GPS, choix de la zone" :style="{ left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, fontSize: `${rect.height / 22}px` }">
     <header><span>Où va-t-on ?</span><span aria-hidden="true">GPS ▮▮▮</span></header>
     <div ref="list" class="list">
-      <button v-for="map in maps" :key="map.id" type="button" :data-pad-first="map.id === picked.id || undefined" @click="$emit('pick', map)" @focus="shown = map" @pointerenter="shown = map">
-        <strong>{{ map.name }}</strong>
-        <span>{{ map.road }}</span>
-        <span>{{ kilometres(map.totalLength) }} km de routes</span>
+      <button v-for="course in courses" :key="course.stage.id" type="button" :data-pad-first="course.stage.id === picked.stage.id || undefined" @click="$emit('pick', course)" @focus="shown = course" @pointerenter="shown = course">
+        <strong>{{ course.stage.name }}</strong>
+        <span>{{ course.stage.road }}, {{ kilometres(course.stage.length) }} km</span>
       </button>
     </div>
     <svg :viewBox="drawing.box" aria-hidden="true">
-      <path v-for="(path, i) in drawing.paths" :key="i" :d="path" :class="{ main: i === 0 }" />
+      <path v-for="(path, i) in drawing.paths" :key="i" :d="path" :class="{ main: i === drawing.paths.length - 1 }" />
     </svg>
   </section>
 </template>

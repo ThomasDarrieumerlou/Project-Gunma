@@ -9,17 +9,17 @@ import { drawings } from '../game/view/drawing'
 import { qualities } from '../game/view/quality'
 import { Game, type RaceSnapshot, type Service } from '../game/Game'
 import type { Area } from '../game/view/View'
-import { loadMapAssets, type MapAssets } from '../game/maps'
+import { loadMapAssets, type Course, type MapAssets } from '../game/maps'
 import { strainLevels } from '../game/strain'
 import { loadJolt } from '../game/physics/jolt'
 import { pad } from '../gamepad'
 import type { GameMode } from '../game/race'
-import type { Place, RoadData } from '../game/track'
+import { stagePoints, type Place, type RoadData } from '../game/track'
 
 const HUD_EVERY = 50 // milliseconds: nobody reads faster, and the browser draws the whole interface again each time
 
 /** Ties the game to the life of a component and exposes its state to the interface. */
-export function useGame(canvas: Readonly<Ref<HTMLCanvasElement | null>>, mapId: string, mode: GameMode) {
+export function useGame(canvas: Readonly<Ref<HTMLCanvasElement | null>>, { map, stage }: Course, mode: GameMode) {
   // Shallow: Vue must never make Three.js objects or the road points reactive.
   const snapshot = shallowRef<RaceSnapshot | null>(null)
   const roads = shallowRef<RoadData['points'][]>([])
@@ -28,7 +28,7 @@ export function useGame(canvas: Readonly<Ref<HTMLCanvasElement | null>>, mapId: 
   const raced = raceWeather(gameSettings.weather)
   const { strain } = gameSettings
   const modified = isModified(carSetup) // no garage against the clock
-  const best = ref(readBest(mapId, raced, strain, modified))
+  const best = ref(readBest(stage.id, raced, strain, modified))
   const isRecord = ref(false)
   const error = ref<string | null>(null)
 
@@ -45,7 +45,7 @@ export function useGame(canvas: Readonly<Ref<HTMLCanvasElement | null>>, mapId: 
       if (best.value === null || next.time < best.value) {
         best.value = next.time
         isRecord.value = true
-        saveBest(mapId, raced, strain, modified, next.time)
+        saveBest(stage.id, raced, strain, modified, next.time)
       }
     }
     gameSettings.view = next.view // the same as last time in the next game
@@ -54,12 +54,11 @@ export function useGame(canvas: Readonly<Ref<HTMLCanvasElement | null>>, mapId: 
 
   onMounted(async () => {
     try {
-      const [loaded, jolt] = await Promise.all([loadMapAssets(mapId, loading.signal), loadJolt()])
+      const [loaded, jolt] = await Promise.all([loadMapAssets(map.id, loading.signal), loadJolt()])
       if (loading.signal.aborted || !canvas.value) return
       const { data } = loaded
-      const { from, to } = data.stage
-      roads.value = mode === 'free' ? data.roads.map((road) => road.points) : [data.roads[0]!.points.slice(from, to + 1)]
-      game = new Game(jolt, canvas.value, loaded, { mode, weather: weatherFor(mode), date: startDate(gameSettings.month), quality: qualities[gameSettings.quality], plants: plantLevels[gameSettings.plants], drawing: drawings[gameSettings.drawing], view: gameSettings.view, strainImpact: strainLevels[strain].impact, setup: { ...carSetup }, pad }, onFrame)
+      roads.value = mode === 'free' ? data.roads.map((road) => road.points) : data.stages.filter(({ id }) => id === stage.id).map((part) => stagePoints(data, part))
+      game = new Game(jolt, canvas.value, loaded, { mode, stage: stage.id, weather: weatherFor(mode), date: startDate(gameSettings.month), quality: qualities[gameSettings.quality], plants: plantLevels[gameSettings.plants], drawing: drawings[gameSettings.drawing], view: gameSettings.view, strainImpact: strainLevels[strain].impact, setup: { ...carSetup }, pad }, onFrame)
       game.setVolume(audioSettings.effects)
       assets.value = loaded
     } catch (cause) {
@@ -92,6 +91,7 @@ export function useGame(canvas: Readonly<Ref<HTMLCanvasElement | null>>, mapId: 
     serve: (service: Service) => game?.serve(service),
     restart: () => game?.restart(),
     recover: () => game?.recover(),
+    repair: () => game?.repair(),
     teleport: (place: Place) => game?.teleport(place),
   }
 }

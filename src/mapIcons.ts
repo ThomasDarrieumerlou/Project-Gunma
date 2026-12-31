@@ -56,14 +56,13 @@ export interface MapIcon extends Spot {
 }
 
 /** Everything that can be shown on the map. */
-export function listIcons({ roads, places, parkings, landmarks, stage }: Pick<MapData, 'roads' | 'places' | 'parkings' | 'landmarks' | 'stage'>, nearest: (x: number, z: number) => Pick<Place, 'road' | 'index'> | null): MapIcon[] {
+export function listIcons({ roads, places, parkings, landmarks }: Pick<MapData, 'roads' | 'places' | 'parkings' | 'landmarks'>, nearest: (x: number, z: number) => Pick<Place, 'road' | 'index'> | null): MapIcon[] {
   const onRoad = (category: IconCategory, road: number, index: number, place: Partial<Place> = {}): MapIcon => {
     const [x, , z] = roads[road]!.points[index]!
     return { name: iconStyles[category].single, localName: null, ...place, category, road, index, x, z }
   }
-  const isRace = ({ road, index }: Place) => road === 0 && (index === stage.from || index === stage.to)
   return [
-    ...places.map((place) => onRoad(isRace(place) ? 'race' : 'place', place.road, place.index, place)),
+    ...places.map((place) => onRoad(place.isStageEnd ? 'race' : 'place', place.road, place.index, place)),
     ...parkings.filter(({ isStation }) => !isStation).flatMap(({ name, outline, ways, stalls, access }) => {
       const x = outline.reduce((sum, p) => sum + p[0], 0) / outline.length
       const z = outline.reduce((sum, p) => sum + p[1], 0) / outline.length

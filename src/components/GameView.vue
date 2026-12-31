@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { useGame } from '../composables/useGame'
-import type { MapInfo } from '../game/maps'
+import type { Course } from '../game/maps'
 import type { GameMode } from '../game/race'
 import type { Place } from '../game/track'
 import { startSettings } from '../gameSettings'
@@ -19,11 +19,11 @@ import RadioPanel from './RadioPanel.vue'
 const loadWorldMap = () => import('./WorldMap.vue')
 const WorldMap = defineAsyncComponent(loadWorldMap)
 
-const props = defineProps<{ map: MapInfo; mode: GameMode }>()
+const props = defineProps<{ course: Course; mode: GameMode }>()
 const emit = defineEmits<{ quit: []; reload: [] }>()
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
-const { snapshot, roads, assets, best, isRecord, error, setPaused, teleport, drawFromSky, enterGarage, leaveGarage, serve, restart, recover } = useGame(canvas, props.map.id, props.mode)
+const { snapshot, roads, assets, best, isRecord, error, setPaused, teleport, drawFromSky, enterGarage, leaveGarage, serve, restart, recover, repair } = useGame(canvas, props.course, props.mode)
 const started = startSettings()
 
 // Made ready while the player drives, so that the map opens at once.
@@ -58,6 +58,7 @@ function act(action: PauseAction) {
   if (action === 'map') showMap(true)
   if (action === 'restart') restart()
   if (action === 'recover') recover()
+  if (action === 'repair') repair()
 }
 function showMap(open: boolean) {
   isMapOpen.value = open
@@ -104,19 +105,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
     <button type="button" @click="emit('quit')">Retour à la station</button>
   </p>
   <p v-else-if="!snapshot" class="message" role="status">
-    <strong>{{ map.name }}</strong>
+    <strong>{{ course.stage.name }}</strong>
     {{ mode === 'free' ? 'Balade libre' : 'Chrono' }}, on prend la route…
   </p>
   <template v-else>
     <div class="tunnel" :style="{ opacity: snapshot.shade }" />
-    <RaceHud v-if="!garageName && !isPaused" :snapshot="snapshot" :map="map" :best="best" :is-record="isRecord" />
+    <RaceHud v-if="!garageName && !isPaused" :snapshot="snapshot" :stage="course.stage" :best="best" :is-record="isRecord" />
     <p v-if="snapshot.station && !isMapOpen && !isPaused" class="station" role="status">
       <kbd>{{ inputState.device === 'pad' ? LABELS[inputState.family].right : 'E' }}</kbd> Entrer dans le garage
       <small>{{ snapshot.station }}</small>
     </p>
     <GarageMenu v-if="garageName && snapshot.garage" :name="garageName" :reading="snapshot.garage" @serve="serve" @close="closeGarage" />
     <PerformancePanel v-if="snapshot.meter && !garageName" :reading="snapshot.meter" />
-    <PauseMenu v-if="isPaused" :mode="mode" :title="`${map.name}, ${mode === 'free' ? 'balade libre' : 'chrono'}`" :started="started" @act="act" />
+    <PauseMenu v-if="isPaused" :mode="mode" :title="`${course.stage.name}, ${mode === 'free' ? 'balade libre' : 'chrono'}`" :started="started" @act="act" />
     <div class="corner">
       <MiniMap v-if="!garageName" :roads="roads" :x="snapshot.x" :z="snapshot.z" />
       <RadioPanel :paused="isMapOpen || isPaused" />

@@ -15,11 +15,12 @@ import { listLamps } from './lamps.mjs'
 import * as osm from './osm.mjs'
 import { surfaceFit } from './quality.mjs'
 import { listMarks } from './marks.mjs'
-import { measureRoad, nearestIndex } from './road.mjs'
+import { measureRoad } from './road.mjs'
 import { chooseKinds, listDelineators } from './rails.mjs'
 import { createSurroundings, describeRoadsides } from './roadsides.mjs'
 import { placeCliffs, placeFalls, placeGates, placePylons } from './sights.mjs'
 import { createFinder, createPolePlacer, listRoadsideSigns, listSigns, placeRules } from './signs.mjs'
+import { findStages } from './stages.mjs'
 import { findStreams } from './streams.mjs'
 import { clearBuildings } from './ground.mjs'
 import { findLandmarks } from './landmarks.mjs'
@@ -56,11 +57,7 @@ async function buildMap(id) {
 
   const { roads: requested, buildings: known, lakes, lots, ways } = await osm.loadMap(routeQuery)
   const { route } = requested[0]
-  // The time attack uses a part of the main road. By default, all of it.
-  const race = routeQuery.race ?? { start: route[0].node, finish: route.at(-1).node }
-  const [start, finish] = [race.start, race.finish].map((id) => route.findIndex(({ node }) => node === id))
-  if (start < 0 || finish <= start) throw new Error(`${id}: the race must follow the main road`)
-  const { toMetres, toDegrees, projection } = createProjection(routeQuery.origin ?? route[start + Math.floor((finish - start + 1) / 2)])
+  const { toMetres, toDegrees, projection } = createProjection(routeQuery.origin ?? route[Math.floor(route.length / 2)])
   let samples = 0
   let precise = 0
   const readHeight = async (x, z) => {
@@ -108,7 +105,7 @@ async function buildMap(id) {
   const surroundings = await readSurroundings(routeQuery, toMetres)
   const roads = []
   for (const [i, { label, route, roadside, traces, laneWidths = routeQuery.laneWidths }] of requested.entries()) {
-    const main = i === 0 ? { laneFixes: routeQuery.lanes, origin: route[start] } : {}
+    const main = i === 0 ? { laneFixes: routeQuery.lanes, origin: route.find(({ node }) => node === routeQuery.lanesFrom) ?? route[0] } : {}
     // An end drawn on a road already measured has to be on it: they were not moved the same way.
     const meets = [route[0], route.at(-1)].map(({ node }) =>
       roads.find((_, k) => requested[k].route.some((step) => step.node === node))?.line ?? null)
@@ -121,7 +118,7 @@ async function buildMap(id) {
   const pavement = await buildPavement(roads, parked, { heightAt, isPrecise, isBuilt })
   await measureVerges(roads, heightAt, (x, z) => pavement.isPaved(x, z, 0.3))
   const road = roads[0]
-  const stage = { from: nearestIndex(road.line, toMetres(route[start])), to: nearestIndex(road.line, toMetres(route[finish])) }
+  const { stages, infos, places: ends } = findStages(id, labels, roads.map(({ line }, i) => ({ label: requested[i].label, line })), toMetres, OUTLINE)
   const onRoad = createRoadTest(roads)
   const bedAt = await measureBeds(roads, heightAt)
   // Streams stop at the road, except under a bridge.
@@ -131,8 +128,7 @@ async function buildMap(id) {
     (p) => (onRoad(p) || pavement.isPaved(p.x, p.z, 1)) && bedAt(p.x, p.z) === undefined,
   )
   const places = [
-    { name: 'Départ du chrono', localName: null, road: 0, index: stage.from },
-    { name: 'Arrivée du chrono', localName: null, road: 0, index: stage.to },
+    ...ends,
     ...findPlaces(roads, requested, toMetres, routeQuery.places),
   ]
   step('terrain')
@@ -221,7 +217,7 @@ async function buildMap(id) {
     new URL('track.json', folder),
     JSON.stringify({
       projection,
-      stage,
+      stages,
       places,
       guides,
       paths: sides.paths.map(({ kind, points }) => ({ kind, points: points.map((p) => p.map(toDecimetres)) })),
@@ -294,7 +290,6 @@ async function buildMap(id) {
     }),
   )
 
-  const heights = road.line.slice(stage.from, stage.to + 1).map((p) => p.y)
   const fits = await Promise.all(roads.map((r) => surfaceFit(r, heightAt)))
   const measured = roads.map((r, i) => ({
     label: requested[i].label,
@@ -313,11 +308,9 @@ async function buildMap(id) {
   }
   const info = {
     id,
-    ...labels,
-    length: stage.to - stage.from,
+    name: labels.name,
+    stages: infos,
     totalLength: roads.reduce((sum, r) => sum + r.line.length - 1, 0),
-    startHeight: Math.round(heights[0]),
-    endHeight: Math.round(heights.at(-1)),
     outline: roads.map(({ line }) => line.filter((_, i) => i % OUTLINE === 0 || i === line.length - 1).map(({ x, z }) => [Math.round(x), Math.round(z)])),
     credits: [osm.credit, ...source.credits, CANOPY_CREDIT],
     quality,
@@ -327,6 +320,7 @@ async function buildMap(id) {
   const widths = road.halfWidths.map((w) => w * 2)
   console.log({
     ...info,
+    stages: infos.map((stage) => ({ ...stage, outline: undefined })),
     outline: undefined,
     credits: undefined,
     quality: { ...quality, roads: measured.map((r) => Object.values(r).join(' | ')) },

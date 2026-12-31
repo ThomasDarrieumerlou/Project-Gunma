@@ -11,6 +11,7 @@ import {
   Vector3,
   Vector4,
   type Texture,
+  type WebGLRenderer,
 } from 'three'
 import { MARKING } from '../roadStandards'
 import type { TerrainLayout } from '../track'
@@ -514,6 +515,8 @@ export class GroundSurface {
   readonly material: MeshLambertMaterial
   private readonly cover: DataTexture
   private isSent = false
+  /** What the graphics card has not seen yet: first column and row, then the ones after the last. */
+  private readonly changed: [number, number, number, number][] = []
   private readonly cols: number
   private readonly rows: number
 
@@ -621,12 +624,27 @@ export class GroundSurface {
     }
   }
 
-  /** Sends an area to the graphics card, and what its trees shade around it. */
+  /** Has an area sent to the graphics card, and what its trees shade around it. */
   refresh({ left, right, top, bottom }: Area): void {
     const [c0, r0, c1, r1] = this.cellsOf({ left: left - COVER_CELL, right: right + COVER_CELL, top: top - COVER_CELL, bottom: bottom + COVER_CELL })
     if (c1 <= c0 || !this.isSent) return // not yet: it goes whole the first time
-    for (let row = r0; row < r1; row++) this.cover.addUpdateRange(LEVELS * (row * this.cols + c0), LEVELS * (c1 - c0))
-    this.cover.needsUpdate = true
+    this.changed.push([c0, r0, c1, r1])
+  }
+
+  /**
+   * To call before drawing. Each area goes in a small picture of its own: with the update ranges of three.js, Firefox copies the
+   * whole texture, tens of megabytes, for each row.
+   */
+  send(renderer: WebGLRenderer): void {
+    for (const [c0, r0, c1, r1] of this.changed.splice(0)) {
+      const [cols, rows] = [c1 - c0, r1 - r0]
+      const part = new Uint8Array(LEVELS * cols * rows)
+      for (let row = 0; row < rows; row++) {
+        const start = LEVELS * ((r0 + row) * this.cols + c0)
+        part.set(this.levels.subarray(start, start + LEVELS * cols), LEVELS * cols * row)
+      }
+      renderer.copyTextureToTexture(new DataTexture(part, cols, rows), this.cover, null, new Vector2(c0, r0))
+    }
   }
 
   /** First column and row of an area, then the ones after its last. */

@@ -3,23 +3,23 @@ import { computed, onMounted, ref, shallowRef } from 'vue'
 import GameView from './components/GameView.vue'
 import HomeMenu from './components/home/HomeMenu.vue'
 import './components/side-panel.css'
-import { loadMapList, type MapInfo } from './game/maps'
+import { loadMapList, type Course, type MapInfo } from './game/maps'
 import type { GameMode } from './game/race'
 
 const maps = shallowRef<MapInfo[]>([])
-const current = shallowRef<{ map: MapInfo; mode: GameMode } | null>(null)
+const current = shallowRef<{ course: Course; mode: GameMode } | null>(null)
 /** To find the same one on the satnav after a game. */
-const last = shallowRef<MapInfo | null>(null)
+const last = shallowRef<Course | null>(null)
 /** Another number: the same game, from its start. */
 const round = ref(0)
-function play(map: MapInfo, mode: GameMode) {
-  current.value = { map, mode }
-  last.value = map
+function play(course: Course, mode: GameMode) {
+  current.value = { course, mode }
+  last.value = course
 }
 const error = shallowRef<string | null>(null)
 
 const credits = computed(() => {
-  const all = (current.value ? [current.value.map] : maps.value).flatMap((map) => map.credits)
+  const all = (current.value ? [current.value.course.map] : maps.value).flatMap((map) => map.credits)
   return [...new Map(all.map((credit) => [credit.url, credit])).values()]
 })
 
@@ -36,7 +36,7 @@ onMounted(async () => {
 <template>
   <main>
     <p v-if="error" class="message" role="alert">Les maps n'ont pas pu être chargées : {{ error }}</p>
-    <GameView v-else-if="current" :key="round" :map="current.map" :mode="current.mode" @quit="current = null" @reload="round++" />
+    <GameView v-else-if="current" :key="round" :course="current.course" :mode="current.mode" @quit="current = null" @reload="round++" />
     <HomeMenu v-else-if="maps.length" :maps="maps" :last="last" @select="play" />
     <footer v-if="credits.length">
       Données modifiées :

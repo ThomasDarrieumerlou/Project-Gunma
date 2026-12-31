@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { formatTime } from '../formatTime'
 import type { RaceSnapshot } from '../game/Game'
-import type { MapInfo } from '../game/maps'
+import type { StageInfo } from '../game/maps'
 import type { StrainReading } from '../game/strain'
 import { seasonOf, seasons } from '../game/weather/seasons'
 import { nameOfWind } from '../game/weather/wind'
@@ -12,7 +12,7 @@ import ControlsHelp from './ControlsHelp.vue'
 
 const props = defineProps<{
   snapshot: RaceSnapshot
-  map: MapInfo
+  stage: StageInfo
   best: number | null
   isRecord: boolean
 }>()
@@ -93,20 +93,20 @@ const progress = computed(() => Math.floor(props.snapshot.progress * 100))
     </p>
 
     <section v-if="snapshot.phase === 'ready'" class="panel">
-      <h1>{{ map.name }}</h1>
-      <p>Accélérez pour lancer le chrono.</p>
+      <h1>{{ stage.name }}</h1>
+      <p>{{ (stage.length / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) }} km de descente, jusqu'à {{ stage.arrival }}. Accélérez pour lancer le chrono.</p>
       <ControlsHelp mode="race" />
     </section>
 
     <section v-else-if="snapshot.phase === 'free' && snapshot.driven < 40" class="panel">
-      <h1>{{ map.name }}, balade libre</h1>
+      <h1>{{ stage.name }}, balade libre</h1>
       <p>Toutes les routes de la carte sont ouvertes.</p>
       <ControlsHelp mode="free" />
     </section>
 
     <section v-else-if="snapshot.phase === 'finished'" class="panel" role="status">
       <h1>{{ formatTime(snapshot.time) }}</h1>
-      <p>{{ isRecord ? 'Nouveau record.' : `Arrivée à ${map.arrival}.` }}</p>
+      <p>{{ isRecord ? 'Nouveau record.' : `Arrivée à ${stage.arrival}.` }}</p>
       <p v-if="inputState.device === 'pad'"><kbd>{{ LABELS[inputState.family].menu }}</kbd> pour recommencer ou quitter</p>
       <p v-else><kbd>Entrée</kbd> pour recommencer, <kbd>Échap</kbd> pour quitter</p>
     </section>

@@ -125,6 +125,9 @@ it('lowers the resolution when late, raises it later, and does not swing', () =>
   }
   run(3, () => 30)
   expect(resolution.share).toBe(0.7)
+  const crawling = new Resolution({ target: 50, levels: [1, 0.85, 0.7], maxRatio: 2 })
+  for (let i = 0; i < 10; i++) crawling.update(0.4) // two pictures per second: no pause, a card that cannot follow
+  expect(crawling.share).toBe(0.7)
   resolution.update(5) // back from a pause
   run(60, () => 60)
   expect(resolution.share).toBe(1)

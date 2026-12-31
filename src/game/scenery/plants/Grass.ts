@@ -31,7 +31,7 @@ export class Grass {
 
   constructor(meadow: Meadow, level: PlantLevel) {
     this.rings = level.grass ? [new Ring(meadow, grassLayers.wide, level.meadow, level.density), new Ring(meadow, grassLayers.fine, level.grass, level.density)] : []
-    this.root.add(...this.rings.map(({ root }) => root))
+    for (const mesh of this.rings.map(({ root }) => root)) this.root.add(mesh) // may be none
   }
 
   /** `ahead`: where the camera looks. */

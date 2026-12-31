@@ -7,7 +7,7 @@ import ImageSettings from './settings/ImageSettings.vue'
 import SoundSettings from './settings/SoundSettings.vue'
 import WorldSettings from './settings/WorldSettings.vue'
 
-export type PauseAction = 'resume' | 'map' | 'recover' | 'restart' | 'reload' | 'quit'
+export type PauseAction = 'resume' | 'map' | 'recover' | 'repair' | 'restart' | 'reload' | 'quit'
 
 const props = defineProps<{ mode: GameMode; title: string; /** `startSettings` of the game on its way. */ started: string }>()
 defineEmits<{ act: [action: PauseAction] }>()
@@ -18,6 +18,7 @@ const actions = computed(() => [
   { id: 'resume', name: 'Reprendre', note: 'Échap' },
   { id: 'map', name: props.mode === 'free' ? 'Carte et téléportation' : 'Carte', note: 'M' },
   { id: 'recover', name: 'Se replacer sur la route', note: 'R' },
+  { id: 'repair', name: 'Réparer la voiture', note: 'X' },
   { id: 'restart', name: props.mode === 'free' ? 'Revenir au départ' : 'Recommencer le chrono', note: 'Entrée' },
   { id: 'quit', name: 'Quitter vers la station-service', note: '' },
 ] as const)

@@ -2,7 +2,7 @@ import type { Controls } from '../game/car'
 import type { Look } from '../game/controls'
 
 /** Buttons of a gamepad, by their place on the standard layout of the browsers. */
-export const BUTTONS = { down: 0, right: 1, left: 2, up: 3, leftBumper: 4, rightBumper: 5, leftTrigger: 6, rightTrigger: 7, view: 8, menu: 9, padUp: 12, padDown: 13, padLeft: 14, padRight: 15 } as const
+export const BUTTONS = { down: 0, right: 1, left: 2, up: 3, leftBumper: 4, rightBumper: 5, leftTrigger: 6, rightTrigger: 7, view: 8, menu: 9, rightStick: 11, padUp: 12, padDown: 13, padLeft: 14, padRight: 15 } as const
 
 export const padSettings = {
   /** Share of the way of a stick and of a trigger that does nothing: they never rest quite at 0. */
@@ -21,6 +21,7 @@ export const padSettings = {
 export const DRIVING: Partial<Record<number, string>> = {
   [BUTTONS.left]: 'KeyR',
   [BUTTONS.right]: 'KeyE',
+  [BUTTONS.rightStick]: 'KeyX',
   [BUTTONS.up]: 'KeyC',
   [BUTTONS.leftBumper]: 'KeyT',
   [BUTTONS.rightBumper]: 'KeyN',

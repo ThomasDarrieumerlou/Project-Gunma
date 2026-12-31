@@ -4,7 +4,7 @@ import { audioSettings } from '../../audioSettings'
 import { readBest } from '../../bestTimes'
 import { carSetup } from '../../carSetup'
 import { formatTime } from '../../formatTime'
-import type { MapInfo } from '../../game/maps'
+import type { Course, MapInfo } from '../../game/maps'
 import type { GameMode } from '../../game/race'
 import { isModified, type Mechanics } from '../../game/vehicles/setup'
 import { drawings } from '../../game/view/drawing'
@@ -23,13 +23,14 @@ import SoundSettings from '../settings/SoundSettings.vue'
 import WorldSettings from '../settings/WorldSettings.vue'
 import SatnavScreen from './SatnavScreen.vue'
 
-const props = defineProps<{ maps: MapInfo[]; last: MapInfo | null }>()
-const emit = defineEmits<{ select: [map: MapInfo, mode: GameMode] }>()
+const props = defineProps<{ maps: MapInfo[]; last: Course | null }>()
+const emit = defineEmits<{ select: [course: Course, mode: GameMode] }>()
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const layer = useTemplateRef<HTMLElement>('layer')
 const state = shallowRef<HomeState>({ view: 'station', isMoving: true, spots: [], screen: null })
-const map = shallowRef(props.last ?? props.maps[0]!)
+const courses = props.maps.flatMap((map) => map.stages.map((stage): Course => ({ map, stage })))
+const course = shallowRef(props.last ?? courses[0]!)
 const isLeaving = ref(false)
 const error = ref<string | null>(null)
 const room = computed(() => (!state.value.isMoving && isRoom(state.value.view) ? state.value.view : null))
@@ -40,31 +41,31 @@ let scene: HomeScene | undefined
 const sounds = new HomeSounds(audioSettings.effects)
 
 const kilometres = (metres: number) => (metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
-const best = computed(() => readBest(map.value.id, raceWeather(gameSettings.weather), gameSettings.strain, isModified(carSetup)))
+const best = computed(() => readBest(course.value.stage.id, raceWeather(gameSettings.weather), gameSettings.strain, isModified(carSetup)))
 const labels = computed<Record<SpotId, { name: string; note: string }>>(() => ({
   car: { name: 'Prendre la route', note: 'Zone et mode de jeu' },
   garage: { name: 'Garage', note: 'Voiture, réglages, commandes' },
   shop: { name: 'Boutique', note: 'Pousser la porte' },
-  race: { name: 'Chrono', note: `${kilometres(map.value.length)} km, record ${best.value === null ? 'à établir' : formatTime(best.value)}${isModified(carSetup) ? ', voiture modifiée' : ''}` },
-  free: { name: 'Balade libre', note: `${kilometres(map.value.totalLength)} km de routes, sans chrono` },
+  race: { name: 'Chrono', note: `${kilometres(course.value.stage.length)} km, record ${best.value === null ? 'à établir' : formatTime(best.value)}${isModified(carSetup) ? ', voiture modifiée' : ''}` },
+  free: { name: 'Balade libre', note: `${kilometres(course.value.map.totalLength)} km de routes, sans chrono` },
   ...garageRooms,
 }))
-const title = computed(() => ({ station: 'Project Gunma', gps: '', seat: map.value.name, garage: 'Garage', shop: 'Boutique' })[state.value.view as 'station'] ?? '')
+const title = computed(() => ({ station: 'Project Gunma', gps: '', seat: course.value.stage.name, garage: 'Garage', shop: 'Boutique' })[state.value.view as 'station'] ?? '')
 
 async function press(id: SpotId) {
   if (id === 'race' || id === 'free') return start(id)
   await scene?.go(id === 'car' ? 'gps' : id)
 }
-function pickMap(picked: MapInfo) {
+function pickCourse(picked: Course) {
   sounds.pick()
-  map.value = picked
+  course.value = picked
   void scene?.go('seat')
 }
 async function start(mode: GameMode) {
   sounds.pick()
   isLeaving.value = true
   await scene?.leave()
-  emit('select', map.value, mode)
+  emit('select', course.value, mode)
 }
 const back = () => scene?.back()
 
@@ -130,7 +131,7 @@ watch(() => state.value.isMoving, async (isMoving) => {
         <span><strong>{{ labels[id].name }}</strong><small>{{ labels[id].note }}</small></span>
       </button>
 
-      <SatnavScreen v-if="state.screen" :maps="maps" :rect="state.screen" :picked="map" @pick="pickMap" />
+      <SatnavScreen v-if="state.screen" :courses="courses" :rect="state.screen" :picked="course" @pick="pickCourse" />
 
       <section v-if="room" class="side-panel" role="dialog" :aria-label="garageRooms[room].name" data-pad-scope>
         <header>

@@ -150,6 +150,8 @@ export type Service = 'body' | 'wash' | 'tyres' | 'brakes'
 
 export interface GameOptions {
   mode: GameMode
+  /** Of a stage of the map. */
+  stage: string
   weather: WeatherChoice
   /** First day, year-month-day. */
   date: string
@@ -236,7 +238,7 @@ export class Game {
     jolt: Jolt,
     canvas: HTMLCanvasElement,
     { data, ground, vegetation, canopy }: MapAssets,
-    { mode, weather, date, quality, plants, drawing, view: from, strainImpact, setup, pad }: GameOptions,
+    { mode, stage: stageId, weather, date, quality, plants, drawing, view: from, strainImpact, setup, pad }: GameOptions,
     private readonly onFrame: (snapshot: RaceSnapshot) => void,
     private readonly vehicle = defaultVehicle,
   ) {
@@ -270,9 +272,10 @@ export class Game {
     this.treePictures = photographTrees(this.renderer)
     this.grass = new Grass(new Meadow(network.tracks, terrain, pavement, data), plants)
     this.world = new World(jolt, { terrain, tracks: network.tracks, rails: data.pavement.rails, guides: data.guides, objects: [stations], isGradual: true })
-    // Against the clock, only the main road counts.
-    const open = mode === 'free' ? network : new RoadNetwork(data.roads.slice(0, 1), pavement)
-    this.race = new Race(open, data.stage, mode, new Car(this.world, open, vehicle))
+    const stage = data.stages.find(({ id }) => id === stageId) ?? data.stages[0]!
+    // Against the clock, only its road counts.
+    const open = mode === 'free' ? network : new RoadNetwork([{ ...data.roads[stage.road]!, links: [] }], pavement)
+    this.race = new Race(open, mode === 'free' ? network.tracks[stage.road]! : open.main, stage, mode, new Car(this.world, open, vehicle))
     this.race.car.weather = this.weather
     this.race.car.strain.impact = strainImpact
     this.model = new CarModel(vehicle)
@@ -352,6 +355,7 @@ export class Game {
       // Against the clock, the weather is the same from start to finish.
       ...(mode === 'free' && { KeyP: () => this.weather.skip(), KeyJ: () => this.lighting.clock.skipMonth() }),
       KeyR: () => this.recover(),
+      KeyX: () => this.repair(),
       Enter: () => this.restart(),
     })
     this.resizeObserver = new ResizeObserver(() => this.resize(canvas))
@@ -362,7 +366,7 @@ export class Game {
     this.setPaused(false)
   }
 
-  /** On a free ride, only a petrol station repairs the car, where there is one. */
+  /** On a free ride, the car stays as it is where a petrol station can work on it. */
   restart(isNew = this.mode === 'race' || !this.stations.length): void {
     this.world.rails.repair()
     this.world.poles.repair()
@@ -376,6 +380,14 @@ export class Game {
   recover(): void {
     this.race.recover()
     this.arrive()
+  }
+
+  /** At once, wherever the car is. Against the clock, the tyres and the brakes stay worn: they change the time. */
+  repair(): void {
+    this.serve('body')
+    if (this.mode === 'race') return
+    this.serve('tyres')
+    this.serve('brakes')
   }
 
   /** Paint, tyres and settings. Other tyres are new ones. */
@@ -615,6 +627,7 @@ export class Game {
     }
     this.glow.copy(ambient.color).lerp(WHITE, 0.6).multiplyScalar(Math.min(0.8, ambient.intensity * GLOW)).convertLinearToSRGB() // the picture is in sRGB by then
     meter.mark('scene')
+    this.ground.send(this.renderer)
     meter.time3D(() => {
       this.nearTrees.hideFor(() => this.mirrors.update(this.renderer, this.scene, this.camera, [this.rain.mesh, this.snow.mesh, this.leafFall.mesh], delta))
       this.renderer.render(this.scene, this.camera)

@@ -21,10 +21,10 @@ const jolt = await loadJolt()
 // The windows of the buildings are drawn on a canvas, which Node does not have.
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect: () => {} }) }) })
 
-/** Aims at a point further down the road and slows down for bends. */
-function autopilot({ car }: Race, track: Track, index = car.road.index): Controls {
+/** Aims at a point further down the road and slows down for bends. `way`: -1 towards the start of the road. */
+function autopilot({ car }: Race, track: Track, index = car.road.index, way = 1): Controls {
   const angleTo = (ahead: number) => {
-    const [x, , z] = track.points[Math.min(track.points.length - 1, index + ahead / POINT_SPACING)]!
+    const [x, , z] = track.points[Math.max(0, Math.min(track.points.length - 1, index + (way * ahead) / POINT_SPACING))]!
     const angle = Math.atan2(car.x - x, car.z - z) - car.heading
     return Math.atan2(Math.sin(angle), Math.cos(angle))
   }
@@ -92,17 +92,20 @@ describe.each(maps)('Map $id', ({ id }) => {
   const map = openMap(id)
   const { data, terrain, network } = map
   const { main } = network
-  const mainOnly = new RoadNetwork(data.roads.slice(0, 1))
+  const alone = data.stages.map(({ road }) => new RoadNetwork([{ ...data.roads[road]!, links: [] }]))
   const worlds: World[] = []
-  /** The same world as in the game. One per mode: a car stays in its own. */
-  const cars = new Map<GameMode, Car>()
-  const start = (mode: GameMode) => {
-    if (!cars.has(mode)) {
+  /** The same world as in the game. One per mode and stage: a car stays in its own. */
+  const cars = new Map<string, Car>()
+  const start = (mode: GameMode, which = 0) => {
+    const roads = mode === 'free' ? network : alone[which]!
+    const key = `${mode} ${which}`
+    if (!cars.has(key)) {
       const world = openWorld(jolt, map)
       worlds.push(world)
-      cars.set(mode, new Car(world, mode === 'free' ? network : mainOnly, coupe))
+      cars.set(key, new Car(world, roads, coupe))
     }
-    return new Race(mode === 'free' ? network : mainOnly, data.stage, mode, cars.get(mode)!)
+    const stage = data.stages[which]!
+    return new Race(roads, mode === 'free' ? network.tracks[stage.road]! : roads.main, stage, mode, cars.get(key)!)
   }
   afterAll(() => worlds.forEach((world) => world.dispose()))
 
@@ -316,14 +319,17 @@ describe.each(maps)('Map $id', ({ id }) => {
     expect(index, `stuck on road ${i} at ${index} of ${track.points.length} m`).toBeGreaterThanOrEqual(track.points.length - 8)
   }, LONG_DRIVE)
 
-  it('can be driven from start to finish on the real road', () => {
-    const race = start('race')
+  it.each(data.stages.map((stage, i) => [stage.name, i] as const))('can be driven from start to finish on the real road: %s', (name, which) => {
+    const race = start('race', which)
+    const { from, to, road } = data.stages[which]!
+    const track = alone[which]!.main
+    expect(data.roads[road]!.points[from]![1]).toBeGreaterThan(data.roads[road]!.points[to]![1] + 200) // downhill
     let closest = Infinity
     for (let i = 0; i < 1200 / DT && race.phase !== 'finished'; i++) {
-      race.step(DT, race.phase === 'ready' ? FULL : autopilot(race, main))
+      race.step(DT, race.phase === 'ready' ? FULL : autopilot(race, track, undefined, from > to ? -1 : 1))
       closest = Math.min(closest, roomLeft(race))
     }
-    console.info(`${id} autopilot: ${race.time.toFixed(1)} s over ${Math.round(race.finishDistance - race.startDistance)} m`)
+    console.info(`${name} autopilot: ${race.time.toFixed(1)} s over ${Math.round(Math.abs(race.finishDistance - race.startDistance))} m`)
     expect(race.phase).toBe('finished')
     expect(closest).toBeGreaterThan(0)
   }, LONG_DRIVE)

@@ -20,6 +20,7 @@ const rows = computed<Row[]>(() => {
     { action: 'conduire', keys: ['↑', '↓', '←', '→', 'ZQSD'], pad: ['Stick gauche', at.rightTrigger, at.leftTrigger] },
     { action: 'frein à main, pour partir en dérive', keys: ['Espace'], pad: [at.down] },
     { action: 'se replacer sur la route', keys: ['R'], pad: [at.left] },
+    { action: 'réparer la voiture', keys: ['X'], pad: ['Stick droit enfoncé'] },
     { action: props.mode === 'free' ? 'ouvrir la carte et se téléporter' : 'ouvrir la carte', keys: ['M'], pad: [at.view] },
     { action: 'entrer dans le garage, arrêté dans une station-service', keys: ['E'], pad: [at.right], only: 'free' },
     { action: 'tourner la caméra', keys: ['Souris, clic maintenu'], pad: ['Stick droit'] },

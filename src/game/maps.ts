@@ -6,16 +6,32 @@ import { Canopy, Vegetation } from './vegetation'
 export interface MapInfo {
   id: string
   name: string
-  road: string
-  arrival: string
-  /** Metres of the time attack, then of all the roads. */
-  length: number
+  /** Its time attacks. A free ride starts where one does. */
+  stages: StageInfo[]
+  /** Metres of all the roads. */
   totalLength: number
-  startHeight: number
-  endHeight: number
   /** Its roads seen from above, the main one first: points east and south, in metres. */
   outline: [x: number, z: number][][]
   credits: { label: string; url: string }[]
+}
+
+/** A time attack, as the menu shows it. `id` is also the name of its records: another course needs another one. */
+export interface StageInfo {
+  id: string
+  name: string
+  road: string
+  arrival: string
+  /** Metres. */
+  length: number
+  startHeight: number
+  endHeight: number
+  outline: [x: number, z: number][]
+}
+
+/** What the satnav leads to. */
+export interface Course {
+  map: MapInfo
+  stage: StageInfo
 }
 
 export interface MapAssets {

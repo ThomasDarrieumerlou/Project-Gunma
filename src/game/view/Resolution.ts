@@ -2,6 +2,7 @@ import type { ViewSettings } from './settings'
 
 const WINDOW = 0.5 // seconds measured before a decision
 const STALL = 0.1 // seconds: a longer frame is a pause, not a slow picture
+const PAUSES = 3 // that many in a row are no pauses any more: the picture is very slow
 const PATIENCE = 4 // seconds at full speed before trying a sharper picture
 const MAX_PATIENCE = 120
 const FULL = 0.85 // of the time of a frame: what the graphics card may take after a change
@@ -15,6 +16,7 @@ export class Resolution {
   private frames = 0
   private smooth = 0
   private patience = PATIENCE
+  private stalls = 0
 
   constructor(private readonly settings: ViewSettings['resolution']) {}
 
@@ -28,7 +30,8 @@ export class Resolution {
    * Tells whether the share changed.
    */
   update(delta: number, graphics: number | null = null): boolean {
-    if (delta >= STALL) {
+    this.stalls = delta >= STALL ? this.stalls + 1 : 0
+    if (this.stalls && this.stalls < PAUSES) {
       this.time = this.frames = 0
       return false
     }

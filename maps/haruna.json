@@ -1,7 +1,9 @@
 {
   "name": "Monts Haruna et Akagi",
-  "road": "Route 33, Gunma",
-  "arrival": "Ikaho",
+  "stages": [
+    { "id": "haruna-yaseone", "name": "Mont Haruna", "road": "Route 33, Gunma", "arrival": "Ikaho", "start": [36.483025, 138.896538], "finish": [36.499525, 138.917159] },
+    { "id": "akagi", "name": "Mont Akagi", "road": "Route 4, Gunma", "arrival": "Himeyuri", "on": "Route 4, montée de l'Akagi", "start": [36.543536, 139.168339], "finish": [36.527173, 139.151909] }
+  ],
   "source": "japan",
   "region": "gumma",
   "route": {
@@ -9,10 +11,7 @@
     "origin": { "lat": 36.49, "lon": 139.02 },
     "label": "Tour du lac Haruna",
     "nodes": [742653395, 915604007, 915604003, 1717787601, 742653395, 742653378, 6493745342, 1034113432],
-    "race": {
-      "start": 742653378,
-      "finish": 6493745342
-    },
+    "lanesFrom": 742653378,
     "places": {
       "榛名湖": "Lac Haruna",
       "榛名湖駐車場": "Parking du lac Haruna",

@@ -25,6 +25,15 @@ Chaque `git push` sur `main` reconstruit le jeu et met à jour <https://thomasda
 l'ancienne version reste en ligne ; le détail est dans l'onglet Actions. Les fichiers de `public/` se chargent par un chemin sans `/` au début :
 le site est dans un sous-dossier.
 
+## Multijoueur (en préparation)
+
+Les navigateurs se parlent directement ([Trystero](https://github.com/dmotz/trystero), WebRTC) : pas de serveur ni de compte. Des relais publics
+servent seulement à mettre en contact les joueurs qui ont le même code. Tout est dans `src/net/`, et `Link.ts` est le seul fichier qui connaît Trystero.
+
+`reseau.html` teste la connexion entre deux appareils :
+[en ligne](https://thomasdarrieumerlou.github.io/Project-Gunma/reseau.html), ou <http://localhost:5173/reseau.html> avec `npm run dev`.
+Il n'y a pas de relais de secours : si un réseau interdit la connexion directe, la page le dit.
+
 ## Structure
 
 ```

@@ -83,7 +83,7 @@ export class Weather {
   /** Of the season, in degrees. */
   private mainWind: number
   /** The player wants this one, whatever the height and the season. */
-  private isPicked: boolean
+  isPicked: boolean
   private left: number
   private time = 0
   private sinceStrike = Infinity
@@ -121,6 +121,14 @@ export class Weather {
     this.id = ids[(ids.indexOf(this.id) + 1) % ids.length]!
     this.isPicked = true
     this.left = this.pickTime()
+  }
+
+  /** Takes the weather of another player. It stays for a while once they stop telling. `isNow`: without the time it takes to come. */
+  obey(id: WeatherId, isPicked: boolean, isNow: boolean): void {
+    this.id = id
+    this.isPicked = isPicked
+    this.left = this.pickTime()
+    if (isNow) this.follow(Infinity)
   }
 
   /** A weather that follows the seasons leaves what does not belong to the new one. */

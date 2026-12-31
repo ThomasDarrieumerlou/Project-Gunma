@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createCode, readCode } from './Link'
+import { createCode, readCode } from './code'
 import { Probe } from './Probe'
 
 test('a code survives being typed by hand, and nothing else passes for one', () => {

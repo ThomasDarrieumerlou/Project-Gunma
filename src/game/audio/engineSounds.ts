@@ -1,6 +1,6 @@
 import type { EngineRecording, EngineSound } from '../vehicles'
 import type { Exhaust } from '../vehicles/spec'
-import type { CarState, HitSpec, LoopSpec } from './sound'
+import type { EngineState, HitSpec, LoopSpec } from './sound'
 
 /**
  * How much each recording is heard. Between two of them, one fades into the other as the revs climb,
@@ -20,8 +20,8 @@ export function mixEngine(recordings: readonly EngineRecording[], rpm: number, l
 }
 
 /** One loop per recording of the engine, each at the pitch of the current revs. */
-export function engineSounds({ recordings }: EngineSound): LoopSpec[] {
-  const volume = ({ load, revs }: CarState) => 0.3 + 0.2 * revs + load * (0.3 + 0.25 * revs)
+export function engineSounds({ recordings }: EngineSound): LoopSpec<EngineState>[] {
+  const volume = ({ load, revs }: EngineState) => 0.3 + 0.2 * revs + load * (0.3 + 0.25 * revs)
   return recordings.map((recording, i) => ({
     kind: 'loop',
     source: recording.file,

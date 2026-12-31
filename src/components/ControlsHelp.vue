@@ -2,10 +2,12 @@
 import { computed } from 'vue'
 import type { GameMode } from '../game/race'
 import { inputState } from '../gamepad'
+import { lobbyView } from '../lobby'
 import { LABELS } from '../gamepad/layout'
 
 /** What each key or button does, for the device in hand. */
 const props = defineProps<{ mode: GameMode }>()
+const isShared = computed(() => !!lobbyView.value)
 
 interface Row {
   action: string
@@ -31,7 +33,8 @@ const rows = computed<Row[]>(() => {
     { action: 'mesures de performance', keys: ['F'], pad: ['Croix ←'] },
     { action: 'changer de radio', keys: ['T'], pad: [at.leftBumper] },
     { action: 'morceau suivant', keys: ['N'], pad: [at.rightBumper] },
-    { action: props.mode === 'free' ? 'revenir au départ' : 'recommencer', keys: ['Entrée'], pad: [] },
+    ...(isShared.value ? [{ action: 'envoyer un message aux autres', keys: ['1', '2', '3', '4'], pad: [] }] : []),
+    ...(isShared.value && props.mode === 'race' ? [] : [{ action: props.mode === 'free' ? 'revenir au départ' : 'recommencer', keys: ['Entrée'], pad: [] }]),
     { action: 'pause, réglages et quitter', keys: ['Échap'], pad: [at.menu] },
   ]
   return all.filter(({ only, pad }) => (!only || only === props.mode) && (inputState.device !== 'pad' || pad.length))

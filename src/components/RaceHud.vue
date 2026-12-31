@@ -43,6 +43,35 @@ const strain = computed(() => {
   const row = (name: string, { degrees, wear, loss }: StrainReading['tyres']) => ({ name, degrees: Math.round(degrees / 5) * 5, wear: Math.floor(wear * 100), isWeak: loss > HOT })
   return [row('Pneus', strain.tyres), row('Freins', strain.brakes)]
 })
+/** To the ghost, in seconds: more is late. */
+const gap = computed(() => {
+  const { ghost, phase } = props.snapshot
+  if (!ghost || phase === 'ready') return null
+  const text = Math.abs(ghost.gap).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return { text: `${ghost.gap < 0 ? '−' : '+'}${text} s`, isAhead: ghost.gap < 0 }
+})
+/** Of a race between players. */
+const ranking = computed(() => {
+  const { contest } = props.snapshot
+  if (!contest) return null
+  const rows = contest.standing.map(({ id, name, color, isMe, place, gap, state, isAway }) => ({
+    id, name, isMe, place,
+    paint: `#${color.toString(16).padStart(6, '0')}`,
+    note: state === 'out' ? 'abandon' : isAway ? 'absent' : gap !== null ? `+${gap.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s` : state === 'finished' ? 'arrivé' : '',
+  }))
+  return { rows, mine: rows.find(({ isMe }) => isMe)?.place ?? null }
+})
+const countdown = computed(() => {
+  const left = props.snapshot.contest?.countdown ?? null
+  return left === null || left < -1.2 || props.snapshot.phase === 'finished' ? null : left > 0 ? `${Math.max(1, Math.ceil(left - 0.1))}` : 'Partez !'
+})
+const others = computed(() => props.snapshot.contest ? [] :
+  props.snapshot.others.map(({ id, name, color, isAway, x, z }) => {
+    const metres = Math.hypot(x - props.snapshot.x, z - props.snapshot.z)
+    const far = metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km`
+    return { id, name, paint: `#${color.toString(16).padStart(6, '0')}`, where: isAway ? 'absent' : far }
+  }),
+)
 const progress = computed(() => Math.floor(props.snapshot.progress * 100))
 </script>
 
@@ -67,8 +96,18 @@ const progress = computed(() => Math.floor(props.snapshot.progress * 100))
     <dl v-else class="times">
       <dt>Temps</dt>
       <dd class="current">{{ formatTime(snapshot.time) }}</dd>
-      <dt>Record</dt>
-      <dd>{{ best === null ? '–' : formatTime(best) }}</dd>
+      <template v-if="ranking">
+        <dt>Place</dt>
+        <dd class="road">{{ ranking.mine ?? '–' }} / {{ ranking.rows.length }}</dd>
+      </template>
+      <template v-else>
+        <dt>Record</dt>
+        <dd>{{ best === null ? '–' : formatTime(best) }}</dd>
+      </template>
+      <template v-if="gap">
+        <dt>Fantôme</dt>
+        <dd :class="gap.isAhead ? 'ahead' : 'behind'">{{ gap.text }}</dd>
+      </template>
       <dt>Parcours</dt>
       <dd>{{ progress }} %</dd>
       <dt>Date</dt>
@@ -78,6 +117,18 @@ const progress = computed(() => Math.floor(props.snapshot.progress * 100))
       <dt>Météo</dt>
       <dd>{{ snapshot.weather }}</dd>
     </dl>
+
+    <ul v-if="others.length" class="others" aria-label="Autres joueurs">
+      <li v-for="{ id, name, paint, where } in others" :key="id"><i :style="{ background: paint }" />{{ name }} <span>{{ where }}</span></li>
+    </ul>
+
+    <ol v-if="ranking" class="others" aria-label="Classement">
+      <li v-for="{ id, name, isMe, place, paint, note } in ranking.rows" :key="id" :class="{ me: isMe }"><span>{{ note }}</span> {{ place ? `${place}.` : '' }} <i :style="{ background: paint }" />{{ name }}</li>
+    </ol>
+    <ul v-if="snapshot.said.length" class="said" role="status">
+      <li v-for="{ id, name, text } in snapshot.said" :key="id"><strong>{{ name ?? 'Vous' }}</strong> {{ text }}</li>
+    </ul>
+    <p v-if="countdown" class="countdown" role="status">{{ countdown }}</p>
 
     <dl v-if="strain" class="strain">
       <template v-for="{ name, degrees, wear, isWeak } in strain" :key="name">
@@ -92,7 +143,13 @@ const progress = computed(() => Math.floor(props.snapshot.progress * 100))
       <small>Rapport {{ gear }} · {{ Math.round(snapshot.rpm / 100) * 100 }} tr/min</small>
     </p>
 
-    <section v-if="snapshot.phase === 'ready'" class="panel">
+    <section v-if="snapshot.contest && snapshot.contest.countdown === null" class="panel" role="status">
+      <h1>{{ stage.name }}</h1>
+      <p>{{ (stage.length / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) }} km de descente, jusqu'à {{ stage.arrival }}. Le départ est donné quand tout le monde est là.</p>
+      <p v-if="snapshot.contest.waiting.length">En attente de {{ snapshot.contest.waiting.join(', ') }}…</p>
+    </section>
+
+    <section v-else-if="snapshot.phase === 'ready' && !snapshot.contest" class="panel">
       <h1>{{ stage.name }}</h1>
       <p>{{ (stage.length / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) }} km de descente, jusqu'à {{ stage.arrival }}. Accélérez pour lancer le chrono.</p>
       <ControlsHelp mode="race" />
@@ -104,7 +161,7 @@ const progress = computed(() => Math.floor(props.snapshot.progress * 100))
       <ControlsHelp mode="free" />
     </section>
 
-    <section v-else-if="snapshot.phase === 'finished'" class="panel" role="status">
+    <section v-else-if="snapshot.phase === 'finished' && !snapshot.contest" class="panel" role="status">
       <h1>{{ formatTime(snapshot.time) }}</h1>
       <p>{{ isRecord ? 'Nouveau record.' : `Arrivée à ${stage.arrival}.` }}</p>
       <p v-if="inputState.device === 'pad'"><kbd>{{ LABELS[inputState.family].menu }}</kbd> pour recommencer ou quitter</p>
@@ -141,9 +198,66 @@ const progress = computed(() => Math.floor(props.snapshot.progress * 100))
   font-size: 1.75rem;
   font-weight: 700;
 }
+.times .ahead {
+  color: #7ee0a0;
+}
+.times .behind {
+  color: var(--accent);
+}
 .times .road {
   font-size: 1.35rem;
   font-weight: 700;
+}
+.others {
+  position: absolute;
+  top: 1.5rem;
+  right: 1.5rem;
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: right;
+}
+.others i {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.45rem;
+  border: 1px solid #fff;
+  border-radius: 50%;
+}
+.others span {
+  color: var(--muted);
+}
+.others .me {
+  font-weight: 700;
+}
+.said {
+  position: absolute;
+  top: 9.5rem;
+  right: 1.5rem;
+  display: grid;
+  gap: 0.35rem;
+  justify-items: end;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.said li {
+  padding: 0.35rem 0.75rem;
+  background: rgb(10 15 24 / 82%);
+  border-radius: 0.5rem;
+}
+.countdown {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  margin: 0;
+  font-size: 6rem;
+  font-weight: 800;
+  line-height: 1;
+  translate: -50% 0;
 }
 .speed {
   position: absolute;

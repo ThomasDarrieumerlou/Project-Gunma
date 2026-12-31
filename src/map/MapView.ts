@@ -80,6 +80,8 @@ export class MapView {
   private readonly icons = new Map<IconCategory, L.Marker[]>()
   private readonly car: L.Marker
   private readonly pin: L.Marker
+  /** The other players. */
+  private readonly others = new Map<string, L.Marker>()
   private readonly arrow = element('div', 'beam')
   private buildings: L.LayerGroup | null = null
   private shown: ReadonlySet<IconCategory> = new Set()
@@ -161,6 +163,28 @@ export class MapView {
     if (this.isSatellite) this.sky.redraw() // the light, the season and the damage may have changed
     this.refresh()
     this.drawTiles()
+  }
+
+  /** Puts the other players where they are now. */
+  setOthers(others: { id: string; name: string; x: number; z: number; color: number; isAway: boolean }[]): void {
+    for (const [id, marker] of this.others) {
+      if (others.some((other) => other.id === id)) continue
+      marker.remove()
+      this.others.delete(id)
+    }
+    for (const { id, name, x, z, color, isAway } of others) {
+      const place = this.toLatLng(x, z)
+      const known = this.others.get(id)
+      if (known) {
+        known.setLatLng(place).setOpacity(isAway ? 0.6 : 1)
+        continue
+      }
+      const point = element('span', 'point')
+      point.style.background = `#${color.toString(16).padStart(6, '0')}`
+      // An element, never HTML: the name was typed by somebody else.
+      const icon = L.divIcon({ className: 'map-car', iconSize: [22, 22], html: element('div', 'whole', point, element('span', 'name', name)) })
+      this.others.set(id, L.marker(place, { icon, interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(this.map))
+    }
   }
 
   /** The map left the screen: it keeps all it has drawn, but stops working. */

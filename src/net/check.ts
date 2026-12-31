@@ -1,5 +1,6 @@
 // The page reseau.html: tells whether two devices can play together, and how well.
-import { createCode, Link, readCode, type LinkError, type Path } from './Link'
+import { createCode, readCode } from './code'
+import { Link, type LinkError, type Path } from './Link'
 import { Probe } from './Probe'
 
 const RATE = 20 // messages per second, as for the positions of the cars

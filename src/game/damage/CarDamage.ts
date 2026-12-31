@@ -3,17 +3,13 @@ import type { Car } from '../car'
 import type { World } from '../physics/World'
 import type { CarModel } from '../scenery/carModel'
 import type { PartName } from '../vehicles/spec'
-import { Bodywork } from './Bodywork'
 import { LooseParts } from './LooseParts'
-
-/** `loose`: hangs by one side. */
-type State = 'fixed' | 'loose' | 'lost'
+import { Wreck, type PartState } from './Wreck'
 
 /** What crashes do to the look of a car: dents, parts that hang then fall, lamps that go out. It drives the same. */
 export class CarDamage {
   readonly loose: LooseParts
-  private readonly bodywork: Bodywork
-  private readonly states = new Map<PartName, State>()
+  readonly wreck: Wreck
 
   constructor(
     world: World,
@@ -21,16 +17,15 @@ export class CarDamage {
     private readonly model: CarModel,
   ) {
     this.loose = new LooseParts(world)
-    this.bodywork = new Bodywork(model.body, car.spec.dimensions, car.spec.damage)
+    this.wreck = new Wreck(model, car.spec)
   }
 
-  stateOf(name: PartName): State {
-    return this.states.get(name) ?? 'fixed'
+  stateOf(name: PartName): PartState {
+    return this.wreck.stateOf(name)
   }
 
-  /** Whether there is anything to repair. */
   get isDamaged(): boolean {
-    return this.states.size > 0 || this.bodywork.isBent || this.model.lamps.some(({ isBroken }) => isBroken)
+    return this.wreck.isDamaged
   }
 
   /** Hanging, the hood would hide the road from who looks over it. */
@@ -40,11 +35,11 @@ export class CarDamage {
 
   /** Call it after the model moved with the car. */
   update(delta: number): void {
-    const blows = this.car.takeBlows()
-    for (const blow of blows) this.bodywork.dent(blow)
-    if (blows.length) {
-      this.bodywork.settle()
-      this.checkParts()
+    for (const name of this.wreck.take(this.car.takeBlows())) {
+      const { group, away } = this.model.parts.get(name)!
+      // Up and away from the middle of the car, on top of its own speed.
+      const flight = away.clone().applyQuaternion(this.model.root.getWorldQuaternion(new Quaternion()))
+      this.loose.drop(group, this.car.spec.damage.parts[name].mass, this.car.velocity.clone().multiplyScalar(0.9).add(flight).add(new Vector3(0, 1.5, 0)))
     }
     this.loose.update(delta)
   }
@@ -52,30 +47,6 @@ export class CarDamage {
   repair(): void {
     this.car.takeBlows()
     this.loose.clear()
-    this.bodywork.repair()
-    this.states.clear()
-    this.model.reassemble()
-  }
-
-  private checkParts(): void {
-    const { parts, lamps } = this.car.spec.damage
-    for (const [name, part] of this.model.parts) {
-      const state = this.stateOf(name)
-      if (state === 'lost') continue
-      const { loosens, falls, mass } = parts[name]
-      const crush = this.bodywork.crushOf(part.group)
-      if (crush >= falls) {
-        this.states.set(name, 'lost')
-        // Up and away from the middle of the car, on top of its own speed.
-        const away = part.away.clone().applyQuaternion(this.model.root.getWorldQuaternion(new Quaternion()))
-        this.loose.drop(part.group, mass, this.car.velocity.clone().multiplyScalar(0.9).add(away).add(new Vector3(0, 1.5, 0)))
-      } else if (crush >= loosens && state === 'fixed') {
-        this.states.set(name, 'loose')
-        this.model.hang(name)
-      }
-    }
-    for (const lamp of this.model.lamps) {
-      if (!lamp.isBroken && this.bodywork.crushOf(lamp.mesh) >= lamps.breaks) this.model.breakLamp(lamp)
-    }
+    this.wreck.repair()
   }
 }

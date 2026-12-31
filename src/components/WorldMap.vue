@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { MapAssets } from '../game/maps'
+import type { OtherReading } from '../game/others/Convoy'
 import type { Place } from '../game/track'
 import { inputState, pad } from '../gamepad'
 import { MapView, type DrawFromSky } from '../map/MapView'
@@ -17,6 +18,7 @@ const props = defineProps<{
   assets: MapAssets
   relief: Relief
   car: { x: number; z: number; heading: number }
+  others: OtherReading[]
   /** Draws the game seen from the sky. */
   drawFromSky: DrawFromSky
   canTeleport: boolean
@@ -73,6 +75,8 @@ function refreshIcons() {
   const category = spot.value?.category
   view?.setShown(list.value ? new Set(list.value.map((icon) => icon.category)) : category ? new Set([...shown.value, category]) : shown.value)
 }
+
+watch(() => props.others, (others) => view?.setOthers(others))
 
 function select(next: Spot | null) {
   spot.value = next

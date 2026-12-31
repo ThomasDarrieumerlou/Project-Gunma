@@ -21,6 +21,8 @@ import ImageSettings from '../settings/ImageSettings.vue'
 import PaintSettings from '../settings/PaintSettings.vue'
 import SoundSettings from '../settings/SoundSettings.vue'
 import WorldSettings from '../settings/WorldSettings.vue'
+import { invitation, leaveLobby, lobbyView } from '../../lobby'
+import LobbyPanel from './LobbyPanel.vue'
 import SatnavScreen from './SatnavScreen.vue'
 
 const props = defineProps<{ maps: MapInfo[]; last: Course | null }>()
@@ -32,6 +34,7 @@ const state = shallowRef<HomeState>({ view: 'station', isMoving: true, spots: []
 const courses = props.maps.flatMap((map) => map.stages.map((stage): Course => ({ map, stage })))
 const course = shallowRef(props.last ?? courses[0]!)
 const isLeaving = ref(false)
+const invited = ref<string | null>(null)
 const error = ref<string | null>(null)
 const room = computed(() => (!state.value.isMoving && isRoom(state.value.view) ? state.value.view : null))
 /** The car as it was, for the gauges. */
@@ -45,7 +48,7 @@ const best = computed(() => readBest(course.value.stage.id, raceWeather(gameSett
 const labels = computed<Record<SpotId, { name: string; note: string }>>(() => ({
   car: { name: 'Prendre la route', note: 'Zone et mode de jeu' },
   garage: { name: 'Garage', note: 'Voiture, réglages, commandes' },
-  shop: { name: 'Boutique', note: 'Pousser la porte' },
+  shop: { name: 'Boutique', note: lobbyView.value ? `Salon ${lobbyView.value.code}, ${lobbyView.value.players.length} joueur${lobbyView.value.players.length > 1 ? 's' : ''}` : 'Jouer avec des amis' },
   race: { name: 'Chrono', note: `${kilometres(course.value.stage.length)} km, record ${best.value === null ? 'à établir' : formatTime(best.value)}${isModified(carSetup) ? ', voiture modifiée' : ''}` },
   free: { name: 'Balade libre', note: `${kilometres(course.value.map.totalLength)} km de routes, sans chrono` },
   ...garageRooms,
@@ -64,6 +67,7 @@ function pickCourse(picked: Course) {
 async function start(mode: GameMode) {
   sounds.pick()
   isLeaving.value = true
+  void leaveLobby() // a game alone
   await scene?.leave()
   emit('select', course.value, mode)
 }
@@ -101,6 +105,20 @@ onBeforeUnmount(() => {
 })
 watch(carSetup, (setup) => scene?.dress({ ...setup }))
 watch(() => audioSettings.effects, (volume) => sounds.setVolume(volume))
+// Back from a game with others: to the room they share.
+let isBack = !!lobbyView.value
+watch(() => state.value.isMoving, (isMoving) => {
+  if (isMoving || !isBack) return
+  isBack = false
+  if (state.value.view === 'station') void scene?.go('shop')
+})
+// An invitation leads straight to the shop, from wherever the player is.
+watch([() => state.value.isMoving, invitation], () => {
+  if (state.value.isMoving || !invitation.value) return
+  if (state.value.view !== 'shop') return void (state.value.view === 'station' ? scene?.go('shop') : scene?.back())
+  invited.value = invitation.value
+  invitation.value = null
+})
 // The keyboard and the gamepad go on from the first thing of the new place.
 watch(() => state.value.isMoving, async (isMoving) => {
   if (isMoving) return
@@ -116,7 +134,6 @@ watch(() => state.value.isMoving, async (isMoving) => {
     <div v-if="!isLeaving" ref="layer" class="layer">
       <h1 v-if="title && !state.isMoving" :key="title" :class="{ brand: state.view === 'station' }">{{ title }}</h1>
       <p v-if="state.view === 'seat' && !state.isMoving" class="hint">Sur le siège passager : le chronomètre ou la carte.</p>
-      <p v-if="state.view === 'shop' && !state.isMoving" class="hint" role="status">Bienvenue ! Les rayons ouvriront dans une prochaine version.</p>
 
       <button
         v-for="({ id, rect }, i) in state.spots"
@@ -149,7 +166,15 @@ watch(() => state.value.isMoving, async (isMoving) => {
         <ControlSettings v-else mode="free" />
       </section>
 
-      <button v-if="parents[state.view] && !room && !state.isMoving" type="button" class="back" data-pad-back @click="back">
+      <section v-if="state.view === 'shop' && !state.isMoving" class="side-panel" role="dialog" aria-label="Salon" data-pad-scope>
+        <header>
+          <h1>Salon</h1>
+          <button type="button" data-pad-back data-pad-first @click="back">Retour <kbd>{{ inputState.device === 'pad' ? LABELS[inputState.family].right : 'Échap' }}</kbd></button>
+        </header>
+        <LobbyPanel :key="invited ?? ''" :courses="courses" :picked="course" :invited="invited" />
+      </section>
+
+      <button v-if="parents[state.view] && !room && state.view !== 'shop' && !state.isMoving" type="button" class="back" data-pad-back @click="back">
         Retour <kbd>{{ inputState.device === 'pad' ? LABELS[inputState.family].right : 'Échap' }}</kbd>
       </button>
     </div>

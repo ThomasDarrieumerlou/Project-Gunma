@@ -1,21 +1,12 @@
 // The only file that knows how players find each other. Another service would only change this one.
-import { joinRoom, type Room } from 'trystero'
+import { joinRoom, type JsonValue, type MessageAction, type Room } from 'trystero'
 
 /** Never sent as it is: the relays only see a hash of it and of the code. */
 const APP = 'project-gunma'
 export const MAX_PLAYERS = 4
-/** No 0, O, 1, I or L: a code is read aloud and typed. */
-const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
-const CODE_LENGTH = 6
+const BIGGEST = { card: 4096, note: 32_768 } // bytes
 const FAST = 100 // number of our channel, the same on both sides
 const FULL = 4096 // bytes waiting to leave: the network is late, and an old position is worth nothing
-
-export const createCode = (random = crypto.getRandomValues(new Uint32Array(CODE_LENGTH))): string => Array.from(random, (n) => LETTERS[n % LETTERS.length]).join('')
-/** What was typed, as a code. Null when it cannot be one. */
-export function readCode(typed: string): string | null {
-  const code = typed.toUpperCase().replace(/[\s-]/g, '')
-  return code.length === CODE_LENGTH && [...code].every((letter) => LETTERS.includes(letter)) ? code : null
-}
 
 export type LinkError = 'full' | 'blocked' | 'relays'
 /** How two players reach each other. Browsers hide the local addresses, so the same network cannot be told from the internet. */
@@ -26,16 +17,28 @@ export interface LinkEvents {
   leave(peer: string): void
   /** From the fast channel. Some never come, some come late. */
   data(peer: string, data: ArrayBuffer): void
+  /** What a player told with `tell`. It can be anything. */
+  card?(peer: string, card: unknown): void
+  /** What the game of a player told with `note`. It can be anything. */
+  note?(peer: string, note: unknown): void
   error(kind: LinkError, detail: string): void
 }
 
 /** Joins the players who have the same code. Each one talks to all the others. */
 export class Link {
   private readonly room: Room
+  private readonly cards: MessageAction<JsonValue>
+  private readonly notes: MessageAction<JsonValue>
   private readonly channels = new Map<string, RTCDataChannel>()
 
   constructor(code: string, private readonly events: LinkEvents) {
     this.room = joinRoom({ appId: APP, maxUsers: MAX_PLAYERS, identity: 'none' }, code)
+    this.cards = this.room.makeAction<JsonValue>('card')
+    this.cards.onReceive(({ byteLength }) => byteLength <= BIGGEST.card)
+    this.cards.onMessage((card, { peerId }) => events.card?.(peerId, card))
+    this.notes = this.room.makeAction<JsonValue>('note')
+    this.notes.onReceive(({ byteLength }) => byteLength <= BIGGEST.note)
+    this.notes.onMessage((note, { peerId }) => events.note?.(peerId, note))
     this.room.onPeerJoin(({ peerId }) => this.open(peerId))
     this.room.onPeerLeave(({ peerId }) => this.close(peerId))
     this.room.onError(({ code: kind, message }) => {
@@ -54,6 +57,22 @@ export class Link {
     for (const [peer, channel] of this.channels) {
       if ((!to || to === peer) && channel.readyState === 'open' && channel.bufferedAmount < FULL) channel.send(data)
     }
+  }
+
+  /** To one player, or to all. Always gets there, however late. */
+  tell(card: object, to?: string): void {
+    // Whoever leaves meanwhile does not need it.
+    this.cards.send(card as JsonValue, { target: to ?? null }).catch(() => {})
+  }
+
+  /** The same, from game to game. */
+  note(note: object, to?: string): void {
+    this.notes.send(note as JsonValue, { target: to ?? null }).catch(() => {})
+  }
+
+  /** How the others name this player. */
+  async whoAmI(): Promise<string> {
+    return (await this.room.getSelf()).peerId
   }
 
   async pathTo(peer: string): Promise<Path> {

@@ -59,13 +59,17 @@ export class Bodywork {
       const { array } = position
       for (let i = 0, k = 0; k < rest.length; i++, k += 3) {
         const [x, y, z] = [rest[k]!, rest[k + 1]!, rest[k + 2]!]
-        const gap = Math.hypot(Math.max(0, min.x - x, x - max.x), Math.max(0, min.y - y, y - max.y), Math.max(0, min.z - z, z - max.z))
+        // Tens of thousands of corners, in the middle of a drive: `Math.hypot` would take several times longer.
+        const gx = x < min.x ? min.x - x : x > max.x ? x - max.x : 0
+        const gy = y < min.y ? min.y - y : y > max.y ? y - max.y : 0
+        const gz = z < min.z ? min.z - z : z > max.z ? z - max.z : 0
+        const gap = Math.sqrt(gx * gx + gy * gy + gz * gz)
         if (gap >= spread) continue
         const depth = (speed * softness[i]! * (1 + Math.cos((Math.PI * gap) / spread))) / 2
         const dx = array[k]! - x + depth * (push.x + wrinkle[k]!)
         const dy = array[k + 1]! - y + depth * (push.y + wrinkle[k + 1]!)
         const dz = array[k + 2]! - z + depth * (push.z + wrinkle[k + 2]!)
-        const moved = Math.hypot(dx, dy, dz)
+        const moved = Math.sqrt(dx * dx + dy * dy + dz * dz)
         const share = Math.min(1, limit[i]! / moved)
         array[k] = x + dx * share
         array[k + 1] = y + dy * share
@@ -161,13 +165,22 @@ function findSoft(geometry: BufferGeometry): number[][] {
 function shade({ mesh: { geometry }, soft }: Pick<Panel, 'mesh' | 'soft'>): void {
   geometry.computeVertexNormals()
   const normal = geometry.getAttribute('normal') as BufferAttribute
-  const flat = Float32Array.from(normal.array)
-  const sum = new Vector3()
-  soft.forEach((others, i) => {
-    sum.fromArray(flat, 3 * i)
-    for (const k of others) sum.set(sum.x + flat[3 * k]!, sum.y + flat[3 * k + 1]!, sum.z + flat[3 * k + 2]!)
-    sum.normalize().toArray(normal.array, 3 * i)
-  })
+  const { array } = normal
+  const flat = new Float32Array(array)
+  for (let i = 0; i < soft.length; i++) {
+    const others = soft[i]!
+    if (!others.length) continue
+    let [x, y, z] = [flat[3 * i]!, flat[3 * i + 1]!, flat[3 * i + 2]!]
+    for (const k of others) {
+      x += flat[3 * k]!
+      y += flat[3 * k + 1]!
+      z += flat[3 * k + 2]!
+    }
+    const size = Math.sqrt(x * x + y * y + z * z) || 1
+    array[3 * i] = x / size
+    array[3 * i + 1] = y / size
+    array[3 * i + 2] = z / size
+  }
   normal.needsUpdate = true
 }
 

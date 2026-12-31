@@ -21,12 +21,14 @@ export interface GameSettings {
   strain: StrainId
   /** Of the gamepad. */
   vibration: boolean
+  /** The best run drives along, against the clock. */
+  ghost: boolean
 }
 
 const KEY = 'project-gunma:game'
 
 function read(): GameSettings {
-  const settings: GameSettings = { weather: 'changing', month: 0, quality: 'high', plants: 'high', drawing: 'manga', view: 'chase', strain: 'light', vibration: true }
+  const settings: GameSettings = { weather: 'changing', month: 0, quality: 'high', plants: 'high', drawing: 'manga', view: 'chase', strain: 'light', vibration: true, ghost: true }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<GameSettings>
     if (saved.weather === 'changing' || (saved.weather && saved.weather in weatherSettings.kinds)) settings.weather = saved.weather
@@ -36,6 +38,7 @@ function read(): GameSettings {
     if (saved.drawing && saved.drawing in drawings) settings.drawing = saved.drawing
     if (saved.strain && saved.strain in strainLevels) settings.strain = saved.strain
     if (typeof saved.vibration === 'boolean') settings.vibration = saved.vibration
+    if (typeof saved.ghost === 'boolean') settings.ghost = saved.ghost
     if (viewIds.includes(saved.view!)) settings.view = saved.view!
   } catch {
     // Nothing readable: the settings above.

@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { useGame } from '../composables/useGame'
 import type { Course } from '../game/maps'
 import type { GameMode } from '../game/race'
+import type { OtherReading } from '../game/others/Convoy'
 import type { Place } from '../game/track'
+import type { Rules } from '../net/card'
+import type { WordId } from '../game/others/notes'
+import { launch, lobbyView } from '../lobby'
 import { startSettings } from '../gameSettings'
 import { pad } from '../gamepad'
 import { Relief } from '../map/relief'
@@ -14,16 +18,17 @@ import MiniMap from './MiniMap.vue'
 import PauseMenu, { type PauseAction } from './PauseMenu.vue'
 import PerformancePanel from './PerformancePanel.vue'
 import RaceHud from './RaceHud.vue'
+import RaceBoard from './RaceBoard.vue'
 import RadioPanel from './RadioPanel.vue'
 
 const loadWorldMap = () => import('./WorldMap.vue')
 const WorldMap = defineAsyncComponent(loadWorldMap)
 
-const props = defineProps<{ course: Course; mode: GameMode }>()
+const props = defineProps<{ course: Course; mode: GameMode; /** Of a game with others. */ rules?: Rules }>()
 const emit = defineEmits<{ quit: []; reload: [] }>()
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
-const { snapshot, roads, assets, best, isRecord, error, setPaused, teleport, drawFromSky, enterGarage, leaveGarage, serve, restart, recover, repair } = useGame(canvas, props.course, props.mode)
+const { snapshot, roads, assets, best, isRecord, error, setPaused, setMenu, readOthers, giveUp, say, joinOther, teleport, drawFromSky, enterGarage, leaveGarage, serve, restart, recover, repair } = useGame(canvas, props.course, props.mode, props.rules)
 const started = startSettings()
 
 // Made ready while the player drives, so that the map opens at once.
@@ -49,22 +54,42 @@ function closeGarage() {
 const isPaused = ref(false)
 function pause(on: boolean) {
   isPaused.value = on
-  setPaused(on)
+  if (props.rules) setMenu(on)
+  else setPaused(on)
 }
 function act(action: PauseAction) {
   if (action === 'quit') return emit('quit')
   if (action === 'reload') return emit('reload')
   pause(false)
+  if (action === 'giveUp') giveUp()
+  if (action === 'relaunch') launch()
   if (action === 'map') showMap(true)
   if (action === 'restart') restart()
   if (action === 'recover') recover()
   if (action === 'repair') repair()
 }
+function speak(word: WordId) {
+  pause(false)
+  say(word)
+}
+function join(id: string) {
+  pause(false)
+  joinOther(id)
+}
+/** The board of a race between players. */
+const isArrived = computed(() => !!snapshot.value?.contest && snapshot.value.phase === 'finished')
 function showMap(open: boolean) {
   isMapOpen.value = open
   setPaused(open)
 }
-watchEffect(() => (pad.mode = assets.value && !isMapOpen.value && !garageName.value && !isPaused.value ? 'drive' : 'menu'))
+// The game waits behind the map, the others do not.
+const others = shallowRef<OtherReading[]>([])
+watch(isMapOpen, (isOpen, _, onCleanup) => {
+  if (!isOpen || !props.rules) return
+  const timer = setInterval(() => (others.value = readOthers()), 250)
+  onCleanup(() => clearInterval(timer))
+})
+watchEffect(() => (pad.mode = assets.value && !isMapOpen.value && !garageName.value && !isPaused.value && !isArrived.value ? 'drive' : 'menu'))
 onBeforeUnmount(() => (pad.mode = 'menu'))
 function goTo(place: Place) {
   teleport(place)
@@ -106,7 +131,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
   </p>
   <p v-else-if="!snapshot" class="message" role="status">
     <strong>{{ course.stage.name }}</strong>
-    {{ mode === 'free' ? 'Balade libre' : 'Chrono' }}, on prend la route…
+    {{ mode === 'free' ? 'Balade libre' : rules ? 'Course' : 'Chrono' }}, on prend la route…
   </p>
   <template v-else>
     <div class="tunnel" :style="{ opacity: snapshot.shade }" />
@@ -117,9 +142,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
     </p>
     <GarageMenu v-if="garageName && snapshot.garage" :name="garageName" :reading="snapshot.garage" @serve="serve" @close="closeGarage" />
     <PerformancePanel v-if="snapshot.meter && !garageName" :reading="snapshot.meter" />
-    <PauseMenu v-if="isPaused" :mode="mode" :title="`${course.stage.name}, ${mode === 'free' ? 'balade libre' : 'chrono'}`" :started="started" @act="act" />
+    <PauseMenu v-if="isPaused" :mode="mode" :is-shared="!!rules" :is-host="!!lobbyView?.isHost" :is-racing="!!snapshot.contest && snapshot.phase === 'racing'" :others="snapshot.others" :title="`${course.stage.name}, ${mode === 'free' ? 'balade libre' : rules ? 'course' : 'chrono'}`" :started="started" @act="act" @say="speak" @join="join" />
+    <RaceBoard v-else-if="isArrived && !isMapOpen" :contest="snapshot.contest!" :arrival="course.stage.arrival" @quit="emit('quit')" />
     <div class="corner">
-      <MiniMap v-if="!garageName" :roads="roads" :x="snapshot.x" :z="snapshot.z" />
+      <MiniMap v-if="!garageName" :roads="roads" :x="snapshot.x" :z="snapshot.z" :others="[...(snapshot.ghost ? [snapshot.ghost] : []), ...snapshot.others]" />
       <RadioPanel :paused="isMapOpen || isPaused" />
     </div>
     <KeepAlive>
@@ -128,6 +154,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, { capture
         :assets="assets"
         :relief="relief"
         :car="snapshot"
+        :others="others"
         :draw-from-sky="drawFromSky"
         :can-teleport="mode === 'free'"
         @teleport="goTo"

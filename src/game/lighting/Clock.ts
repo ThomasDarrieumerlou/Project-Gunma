@@ -37,6 +37,12 @@ export class Clock {
     if (nights) this.date.setUTCDate(this.date.getUTCDate() + nights * this.daysPerNight)
   }
 
+  /** `date`: midnight of the day, in milliseconds of universal time. */
+  set(hour: number, date: number): void {
+    this.hour = hour
+    this.date.setTime(date)
+  }
+
   /** The same day of the next month, or the 28th. */
   skipMonth(): void {
     this.date.setUTCMonth(this.date.getUTCMonth() + 1, Math.min(28, this.date.getUTCDate()))

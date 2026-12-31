@@ -1,26 +1,33 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import type { GameMode } from '../game/race'
+import type { OtherReading } from '../game/others/Convoy'
+import { wordIds, words, type WordId } from '../game/others/notes'
 import { startSettings } from '../gameSettings'
 import ControlSettings from './settings/ControlSettings.vue'
 import ImageSettings from './settings/ImageSettings.vue'
 import SoundSettings from './settings/SoundSettings.vue'
 import WorldSettings from './settings/WorldSettings.vue'
 
-export type PauseAction = 'resume' | 'map' | 'recover' | 'repair' | 'restart' | 'reload' | 'quit'
+export type PauseAction = 'resume' | 'map' | 'recover' | 'repair' | 'restart' | 'reload' | 'giveUp' | 'relaunch' | 'quit'
 
-const props = defineProps<{ mode: GameMode; title: string; /** `startSettings` of the game on its way. */ started: string }>()
-defineEmits<{ act: [action: PauseAction] }>()
+const props = defineProps<{ mode: GameMode; title: string; /** With other players. */ isShared: boolean; isHost: boolean; /** In a race that is not over for this player. */ isRacing: boolean; others: OtherReading[]; /** `startSettings` of the game on its way. */ started: string }>()
+defineEmits<{ act: [action: PauseAction]; say: [word: WordId]; join: [id: string] }>()
 
-const tabs = [['game', 'Partie'], ['world', 'Conditions'], ['image', 'Image'], ['sound', 'Son'], ['controls', 'Commandes']] as const
-const tab = ref<(typeof tabs)[number][0]>('game')
+const allTabs = [['game', 'Partie'], ['world', 'Conditions'], ['image', 'Image'], ['sound', 'Son'], ['controls', 'Commandes']] as const
+/** The conditions of a shared game are those of the host. */
+const tabs = computed(() => allTabs.filter(([id]) => !props.isShared || id !== 'world'))
+const tab = ref<(typeof allTabs)[number][0]>('game')
+const isContest = computed(() => props.isShared && props.mode === 'race')
 const actions = computed(() => [
   { id: 'resume', name: 'Reprendre', note: 'Échap' },
   { id: 'map', name: props.mode === 'free' ? 'Carte et téléportation' : 'Carte', note: 'M' },
   { id: 'recover', name: 'Se replacer sur la route', note: 'R' },
   { id: 'repair', name: 'Réparer la voiture', note: 'X' },
-  { id: 'restart', name: props.mode === 'free' ? 'Revenir au départ' : 'Recommencer le chrono', note: 'Entrée' },
-  { id: 'quit', name: 'Quitter vers la station-service', note: '' },
+  ...(isContest.value ? [] : [{ id: 'restart', name: props.mode === 'free' ? 'Revenir au départ' : 'Recommencer le chrono', note: 'Entrée' } as const]),
+  ...(props.isRacing ? [{ id: 'giveUp', name: 'Abandonner la course', note: '' } as const] : []),
+  ...(isContest.value && props.isHost ? [{ id: 'relaunch', name: 'Relancer la course pour tous', note: '' } as const] : []),
+  { id: 'quit', name: props.isShared ? 'Retour au salon' : 'Quitter vers la station-service', note: '' },
 ] as const)
 /** Read once, when a game starts. */
 const isChanged = computed(() => startSettings() !== props.started)
@@ -33,8 +40,9 @@ onMounted(() => panel.value?.querySelector<HTMLElement>('[data-pad-first]')?.foc
   <div class="veil">
     <section ref="panel" class="side-panel pause" role="dialog" aria-modal="true" aria-labelledby="pause-title" data-pad-scope>
       <nav aria-label="Catégories">
-        <h1 id="pause-title">Pause</h1>
+        <h1 id="pause-title">{{ isShared ? 'Menu' : 'Pause' }}</h1>
         <p class="note">{{ title }}</p>
+        <p v-if="isShared" class="note">Les autres continuent de rouler.</p>
         <button v-for="[id, name] in tabs" :key="id" type="button" :aria-pressed="tab === id" @click="tab = id">{{ name }}</button>
       </nav>
       <div class="page">
@@ -42,13 +50,19 @@ onMounted(() => panel.value?.querySelector<HTMLElement>('[data-pad-first]')?.foc
           <li v-for="{ id, name, note } in actions" :key="id">
             <button type="button" :data-pad-first="id === 'resume' || undefined" :data-pad-back="id === 'resume' || undefined" @click="$emit('act', id)">{{ name }}<small>{{ note }}</small></button>
           </li>
+          <li v-for="{ id, name } in mode === 'free' ? others : []" :key="id">
+            <button type="button" @click="$emit('join', id)">Se téléporter derrière {{ name }}</button>
+          </li>
         </ul>
-        <WorldSettings v-else-if="tab === 'world'" />
+        <div v-if="tab === 'game' && isShared" class="words" role="group" aria-label="Message aux autres joueurs">
+          <button v-for="(word, i) in wordIds" :key="word" type="button" @click="$emit('say', word)">{{ words[word] }}<small>{{ i + 1 }}</small></button>
+        </div>
+        <WorldSettings v-if="tab === 'world'" />
         <ImageSettings v-else-if="tab === 'image'" />
         <SoundSettings v-else-if="tab === 'sound'" />
-        <ControlSettings v-else :mode="mode" />
+        <ControlSettings v-else-if="tab === 'controls'" :mode="mode" />
         <template v-if="tab === 'world' || tab === 'image'">
-          <p class="note">Ces réglages s'appliquent au lancement d'une partie.</p>
+          <p class="note">{{ tab === 'world' ? 'Sauf le fantôme, ces' : 'Ces' }} réglages s'appliquent au lancement d'une partie.</p>
           <button v-if="isChanged" type="button" class="all" @click="$emit('act', 'reload')">Relancer la partie avec ces réglages</button>
         </template>
       </div>
@@ -92,6 +106,16 @@ nav .note {
 }
 .page > ul {
   margin-top: 0.4rem;
+}
+.words {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+.words small {
+  float: right;
+  color: var(--muted);
 }
 .page .all {
   margin-top: 0.75rem;

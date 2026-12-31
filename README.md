@@ -25,10 +25,47 @@ Chaque `git push` sur `main` reconstruit le jeu et met à jour <https://thomasda
 l'ancienne version reste en ligne ; le détail est dans l'onglet Actions. Les fichiers de `public/` se chargent par un chemin sans `/` au début :
 le site est dans un sous-dossier.
 
-## Multijoueur (en préparation)
+## Multijoueur
 
 Les navigateurs se parlent directement ([Trystero](https://github.com/dmotz/trystero), WebRTC) : pas de serveur ni de compte. Des relais publics
 servent seulement à mettre en contact les joueurs qui ont le même code. Tout est dans `src/net/`, et `Link.ts` est le seul fichier qui connaît Trystero.
+
+Le salon est dans la boutique du menu principal : pseudo, code ou lien d'invitation, joueurs, « prêt », et les règles de la partie, choisies par l'hôte.
+Chaque joueur envoie sa fiche aux autres (`card.ts`, où tout ce qui est reçu est contrôlé) et `Lobby.ts` en tire la même liste pour tous. Si l'hôte part, le plus ancien
+prend sa place. Lancer une partie seul fait quitter le salon.
+
+La balade à plusieurs :
+
+- Chaque ordinateur calcule sa propre voiture et envoie sa position 20 fois par seconde (`Convoy.ts`). Les voitures ne se touchent pas : de près, elles deviennent transparentes.
+- Les autres sont montrées avec un léger retard, qui suit la qualité du réseau, pour que leur mouvement reste régulier (`Stream.ts`).
+- La météo et l'heure sont celles du premier arrivé qui roule (`isLead`) : lui seul peut les changer avec <kbd>H</kbd>, <kbd>P</kbd> et <kbd>J</kbd>.
+- <kbd>Échap</kbd> n'arrête pas le monde : la voiture freine et le joueur est « absent ». La carte arrête sa voiture sur place, pas celle des autres.
+- Le jeu ne connaît que l'interface `Company` (`src/game/others/Company.ts`), que `Lobby` remplit.
+
+La course :
+
+- L'hôte choisit le mode Course. Le départ est donné à tous au même instant de l'horloge commune, 5 secondes après que le dernier est sur la grille, ou au bout d'une minute sans les retardataires (`giveStart` dans `Lobby.ts`).
+- Le temps est celui de cette horloge, pas celui de la simulation : un ordinateur lent n'est pas avantagé (`Contest.ts`).
+- La place sur la grille tourne à chaque revanche. Les écarts se mesurent au même point de la route (`Posts`).
+- Qui part ou se déconnecte est noté « abandon », sans arrêter les autres. Le départ et les temps arrivés restent connus même si l'hôte s'en va.
+- Une course entre joueurs ne compte ni pour le record ni pour le fantôme.
+
+Le reste :
+
+- On entend le moteur des voitures proches (`EngineVoice.ts`), et chaque choc est envoyé puis rejoué, pour donner les mêmes bosses et les mêmes pièces perdues (`Wreck.ts`, `notes.ts`).
+- <kbd>1</kbd> à <kbd>4</kbd> envoient un message. En balade, le menu téléporte derrière un ami.
+- Tout ce qui vient d'un autre joueur est vérifié dans `card.ts` et `notes.ts`. Il faut augmenter `PROTOCOL` dès que ces messages changent.
+
+| Pour changer | Où |
+| --- | --- |
+| Le compte à rebours et l'attente des retardataires | `COUNTDOWN` et `PATIENCE` dans `src/net/Lobby.ts` |
+| Les messages rapides | `words` dans `src/game/others/notes.ts` |
+| La distance où l'on entend un moteur | `convoySettings.heard` dans `src/game/others/Convoy.ts` |
+| La distance où une voiture devient transparente | `convoySettings` dans `src/game/others/Convoy.ts` |
+| Le nombre de joueurs | `MAX_PLAYERS` dans `src/net/Link.ts` et `MOST` dans `Convoy.ts` |
+| La taille des pseudos | haut de `src/game/others/NameTag.ts` |
+
+**À augmenter à la main** : `PROTOCOL` dans `card.ts`, dès que ce qui est envoyé ou une map change. Deux versions différentes refusent alors de jouer ensemble, au lieu de mal se comprendre.
 
 `reseau.html` teste la connexion entre deux appareils :
 [en ligne](https://thomasdarrieumerlou.github.io/Project-Gunma/reseau.html), ou <http://localhost:5173/reseau.html> avec `npm run dev`.
@@ -74,6 +111,7 @@ src/game/                 Moteur, sans aucune dépendance à Vue
   poles/                    Panneaux et lampadaires : choc, pliage, extinction
   damage/                   Carrosserie : tôle froissée, pièces qui pendent ou tombent
   vehicles/                 Une fiche par véhicule
+  others/                   Voitures conduites ailleurs : le fantôme et les autres joueurs
   audio/                    Bruits de la voiture
   lighting/                 Heure, soleil, lune, ciel et allumage des lumières
   weather/                  Météo du moment : pluie, route mouillée, adhérence, ciel couvert
@@ -259,7 +297,7 @@ Les dégâts ne changent pas la conduite. <kbd>Entrée</kbd> répare tout, <kbd>
 ## Menu principal et pause
 
 Le jeu s'ouvre sur une station-service en 3D (`src/home/`), une scène à part, libérée avant chaque partie. On clique la voiture (GPS pour la
-zone, puis chronomètre ou carte papier sur le siège passager), le garage (un objet par famille de réglages) ou la boutique, encore vide.
+zone, puis chronomètre ou carte papier sur le siège passager), le garage (un objet par famille de réglages) ou la boutique, où se retrouver entre amis.
 <kbd>Échap</kbd> ou B/○ revient en arrière ; un appui pendant un déplacement l'accélère. Les zones cliquables sont de vrais boutons posés sur les
 objets : souris, clavier et manette marchent sans code en plus.
 
@@ -272,6 +310,18 @@ objets : souris, clavier et manette marchent sans code en plus.
 | Les panneaux de réglages, partagés avec la pause | `src/components/settings/` |
 
 En jeu, <kbd>Échap</kbd> (Menu ou Options à la manette) ouvre la pause : `src/components/PauseMenu.vue`.
+
+## Fantôme
+
+En Chrono, chaque arrivée plus rapide que le fantôme est enregistrée (20 positions par seconde) et roule dès le départ suivant. Il y a un fantôme par record :
+même parcours, même météo, même usure, voiture d'origine ou modifiée. L'écart affiché compare les deux temps au même endroit de la route.
+Il reste dans le cache du navigateur : vider les données du site l'efface. Il se coupe dans Conditions.
+
+| Pour changer | Où |
+| --- | --- |
+| La couleur, la transparence, la distance où il s'efface | `ghostSettings` dans `src/game/others/Ghost.ts` |
+| Ce qui est retenu d'une voiture | `src/game/others/pose.ts`, puis augmenter `VERSION` dans `Recording.ts` |
+| La voiture allégée, qui servira aussi au multijoueur | `src/game/others/OtherCar.ts` |
 
 ## Garage et stations-service
 

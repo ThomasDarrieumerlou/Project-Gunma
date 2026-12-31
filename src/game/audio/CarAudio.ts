@@ -1,6 +1,7 @@
 import type { Car, Contact, Controls } from '../car'
 import { carSounds } from './carSounds'
 import { backfireSound, engineSounds } from './engineSounds'
+import { EngineVoice, type HeardEngine } from './EngineVoice'
 import type { Weather } from '../weather/Weather'
 import { createSound, type CarState, type Sound } from './sound'
 
@@ -30,7 +31,10 @@ export class CarAudio {
   private time = 0
   private tone = 0
 
-  constructor(private readonly car: Car) {
+  /** Engines of the other players. */
+  private readonly others: EngineVoice[]
+
+  constructor(private readonly car: Car, others = 0) {
     const limiter = new DynamicsCompressorNode(this.context, { threshold: -10, ratio: 12, attack: 0.003, release: 0.2 })
     this.master.connect(limiter).connect(this.context.destination)
     this.muffler.connect(this.muffled).connect(this.master)
@@ -38,6 +42,8 @@ export class CarAudio {
     this.sounds = [...engineSounds(sound), backfireSound(exhaust), ...Object.values(carSounds)].map((spec) =>
       createSound(this.context, spec.kind === 'loop' && spec.isMuffled ? this.muffler : this.master, spec),
     )
+
+    this.others = Array.from({ length: others }, () => new EngineVoice(this.context, this.muffler, car.spec))
 
     const { signal } = this.listeners
     // Out of sight, the game stops but a loop would go on. And the browser may wait for a key before any sound.
@@ -62,6 +68,22 @@ export class CarAudio {
     this.muffler.frequency.setTargetAtTime(ALL_HERTZ * (MUFFLED.hertz / ALL_HERTZ) ** rush, now, 0.1) // the ear counts in octaves
     this.muffled.gain.setTargetAtTime(1 + (MUFFLED.volume - 1) * rush, now, 0.1)
     for (const sound of this.sounds) sound.update(state)
+  }
+
+  /** One for each of the other players there is room for. */
+  hear(engines: readonly HeardEngine[]): void {
+    engines.forEach((engine, i) => this.others[i]?.update(engine))
+  }
+
+  beep(hertz: number, seconds: number): void {
+    const { context } = this
+    const end = context.currentTime + seconds
+    const gain = new GainNode(context, { gain: 0.18 })
+    gain.gain.setTargetAtTime(0, end - 0.04, 0.012) // cut at once, it would click
+    const tone = new OscillatorNode(context, { type: 'triangle', frequency: hertz })
+    tone.connect(gain).connect(this.master)
+    tone.start()
+    tone.stop(end + 0.05)
   }
 
   dispose(): void {

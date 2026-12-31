@@ -28,6 +28,7 @@ const months = Array.from({ length: 12 }, (_, i) => new Date(2026, i).toLocaleDa
         <option v-for="({ name }, id) in strainLevels" :key="id" :value="id">{{ name }}</option>
       </select>
     </label>
+    <label>Fantôme du meilleur chrono <input v-model="gameSettings.ghost" type="checkbox" /></label>
   </div>
   <p v-if="gameSettings.weather === 'changing'" class="note">En chrono, la route reste sèche.</p>
 </template>

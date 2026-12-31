@@ -1,7 +1,6 @@
 import {
   AdditiveBlending,
   BoxGeometry,
-  Color,
   ConeGeometry,
   CylinderGeometry,
   Group,
@@ -16,9 +15,10 @@ import {
 import { shineAtNight, type NightLight } from '../lighting/Lighting'
 import type { Car, Controls } from '../car'
 import { WHEELS } from '../physics/chassis'
-import { finishes, stockSetup, type CarSetup } from '../vehicles/setup'
+import type { CarSetup } from '../vehicles/setup'
 import type { PartName, VehicleSpec } from '../vehicles/spec'
 import { CarBody, createRimMaterial, createWheel } from './carBody'
+import { CarPaint } from './carPaint'
 
 const HEADLIGHT = 520 // of each side
 const SPLAY = 0.22 // each beam leans to its own side, by this share of the angle they light together
@@ -26,8 +26,6 @@ const AIM = { ahead: 20, down: 0.95 } // metres
 const BROKEN = 0x1c1e22 // colour of a lamp that is out for good
 const LAMP = 0.06 // depth of the lamps
 const CELLS = 3 // of a rear light
-const LOWER = 0.36 // height of the other colour of the doors, as a share of the car
-const DIRT = 0x4a3c2a
 const BACKWARDS = new Vector3(0, 0, 1)
 
 const DISC = 0.6 // brake discs, as a share of the wheels
@@ -59,34 +57,6 @@ export interface Part {
   away: Vector3
 }
 
-/** Two colours, one above the other, that another hue can cover at an angle, then the dirt, thicker at the bottom. */
-function createPaint() {
-  const material = new MeshStandardMaterial()
-  const look = { lower: { value: new Color() }, split: { value: 0 }, pearl: { value: 0 }, grime: { value: 0 }, dirt: { value: new Color(DIRT) } }
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, look)
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 onCar;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nonCar = position;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 onCar;\nuniform vec3 lower, dirt;\nuniform float split, pearl, grime;')
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        diffuseColor.rgb = mix(lower, diffuseColor.rgb, step(split, onCar.y));
-        float aslant = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.gbr * 0.8 + 0.12, pearl * smoothstep(0.15, 0.9, aslant));
-        float patches = 0.5 + 0.25 * sin(onCar.x * 7.0 + 3.0 * sin(onCar.z * 3.1)) + 0.25 * sin(onCar.z * 9.0 + 2.0 * sin(onCar.y * 11.0));
-        float dust = clamp(grime * mix(1.25, 0.35, smoothstep(0.2, 1.1, onCar.y)) * (0.65 + 0.7 * patches), 0.0, 0.9);
-        diffuseColor.rgb = mix(diffuseColor.rgb, dirt, dust);
-        roughnessFactor = mix(roughnessFactor, 1.0, dust);
-        metalnessFactor *= 1.0 - dust;`,
-      )
-  }
-  material.customProgramCacheKey = () => 'car-paint'
-  return { material, look }
-}
-
 /** The 3D model of any vehicle, built from its specification. Faces -z. */
 export class CarModel implements NightLight {
   readonly root = new Group()
@@ -104,11 +74,12 @@ export class CarModel implements NightLight {
   private readonly trim = new MeshStandardMaterial({ color: 0x15171a, roughness: 0.8 })
 
   readonly glass = new MeshStandardMaterial({ color: 0x0a1016, roughness: 0.1, metalness: 0.5 })
-  private readonly paint = createPaint()
+  readonly paint: CarPaint
 
   private readonly headlights: { lamp: Lamp; light: SpotLight }[] = []
 
   constructor(private readonly spec: VehicleSpec) {
+    this.paint = new CarPaint(spec)
     this.root.add(this.body)
     this.addBody()
     this.addWheels()
@@ -139,18 +110,13 @@ export class CarModel implements NightLight {
   }
 
   /** Colours of the garage. */
-  dress({ paint, finish, lower }: CarSetup): void {
-    const { material, look } = this.paint
-    const { roughness, metalness, pearl } = finishes[finish]
-    material.color.set(paint)
-    Object.assign(material, { roughness, metalness })
-    look.lower.value.set(lower ?? paint)
-    look.pearl.value = pearl
+  dress(setup: CarSetup): void {
+    this.paint.dress(setup)
   }
 
   /** Dirt on the paint: 0 is clean, 1 is as dirty as it gets. */
   setGrime(grime: number): void {
-    this.paint.look.grime.value = grime
+    this.paint.setGrime(grime)
   }
 
   /** Half width of what both headlights light together, in radians. */
@@ -206,9 +172,7 @@ export class CarModel implements NightLight {
   private addBody(): void {
     const { length, width, height, groundClearance } = this.spec.dimensions
     const { body, cabin, rearWing } = this.spec.look
-    const { material: paint, look } = this.paint
-    look.split.value = LOWER * height
-    this.dress({ ...stockSetup, paint: this.spec.look.paint })
+    const { material: paint } = this.paint
     const chrome = new MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.35, metalness: 0.4 })
 
     const [front, rear] = [body[0]!, body.at(-1)!].map(([, up]) => up * height)

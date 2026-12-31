@@ -16,6 +16,8 @@ export class Probe {
   private readonly times: number[] = []
   private next = 0
   private lost = 0
+  /** Messages in a row without an answer. */
+  missed = 0
 
   constructor(private readonly send: (data: ArrayBuffer) => void) {}
 
@@ -24,6 +26,7 @@ export class Probe {
       if (now - since < LOST) break // in the order they left
       this.waiting.delete(id)
       this.lost++
+      this.missed++
     }
     const view = new DataView(new ArrayBuffer(SIZE))
     view.setUint32(1, this.next)
@@ -39,6 +42,7 @@ export class Probe {
       return this.send(data)
     }
     const id = view.getUint32(1)
+    this.missed = 0
     const since = this.waiting.get(id)
     if (since === undefined) return
     this.waiting.delete(id)

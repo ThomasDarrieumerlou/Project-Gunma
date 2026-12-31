@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { RoadData } from '../game/track'
 
-const props = defineProps<{ roads: RoadData['points'][]; x: number; z: number }>()
+const props = defineProps<{ roads: RoadData['points'][]; x: number; z: number; /** Other cars. */ others: { x: number; z: number; /** Blue without one. */ color?: number }[] }>()
 
 /** Metres shown around the car. */
 const RADIUS = 300
@@ -28,6 +28,7 @@ const view = computed(() => `${props.x - RADIUS} ${props.z - RADIUS} ${2 * RADIU
 <template>
   <svg class="map" :viewBox="view" role="img" aria-label="Position sur le parcours">
     <polyline v-for="{ path } in visible" :key="path" :points="path" />
+    <circle v-for="(other, i) in others" :key="i" class="other" :style="other.color === undefined ? undefined : { fill: `#${other.color.toString(16).padStart(6, '0')}`, stroke: '#fff' }" :cx="other.x" :cy="other.z" r="11" />
     <circle :cx="x" :cy="z" r="13" />
   </svg>
 </template>
@@ -49,5 +50,10 @@ polyline {
 }
 circle {
   fill: var(--accent);
+}
+.other {
+  fill: #7fb4ff;
+  stroke: #0a0f18;
+  stroke-width: 3;
 }
 </style>

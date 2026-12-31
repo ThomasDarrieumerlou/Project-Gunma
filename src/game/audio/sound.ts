@@ -1,12 +1,15 @@
 import type { Soil } from '../roadsides'
 
-/** What the car is doing, as far as the ear is concerned. */
-export interface CarState {
+export interface EngineState {
   rpm: number
   /** Share of the redline, 0 to 1. */
   revs: number
   /** How hard the engine pulls, 0 to 1. */
   load: number
+}
+
+/** What the car is doing, as far as the ear is concerned. */
+export interface CarState extends EngineState {
   /** m/s. */
   speed: number
   /** How much the speed itself is felt, 0 to 1. The same as for the eyes. */
@@ -60,28 +63,28 @@ export interface CarState {
   floorScrape: number
 }
 
-type Follow = (state: CarState) => number
+type Follow<State> = (state: State) => number
 
 /** A sound that never stops: only its volume, pitch and tone follow the car. */
-export interface LoopSpec {
+export interface LoopSpec<State = CarState> {
   kind: 'loop'
   /** Address of the audio file. */
   source: string
-  volume: Follow
+  volume: Follow<State>
   /** 1 is the speed at which it was recorded. */
-  pitch?: Follow
+  pitch?: Follow<State>
   /** Frequencies above this many Hz are muffled. */
-  lowPass?: Follow
+  lowPass?: Follow<State>
   /** Fades behind the wind at very high speed. */
   isMuffled?: boolean
 }
 
 /** A sound played once each time `volume` rises above 0. */
-export interface HitSpec {
+export interface HitSpec<State = CarState> {
   kind: 'hit'
   /** Address of the audio file. */
   source: string
-  volume: Follow
+  volume: Follow<State>
   /** Seconds before it can be heard again. */
   rest: number
   /** 1 by default. Lower and muffled, a clang becomes a thud. */
@@ -90,12 +93,27 @@ export interface HitSpec {
   lowPass?: number
 }
 
-export type SoundSpec = LoopSpec | HitSpec
+export type SoundSpec<State = CarState> = LoopSpec<State> | HitSpec<State>
 
 const REACTION = 0.03 // seconds: smooth enough not to click
 
+/** Several cars share the same recordings: each file is read once. */
+const files = new WeakMap<AudioContext, Map<string, Promise<AudioBuffer>>>()
+function read(context: AudioContext, source: string): Promise<AudioBuffer> {
+  const known = files.get(context) ?? new Map<string, Promise<AudioBuffer>>()
+  files.set(context, known)
+  const load = async () => {
+    const response = await fetch(source)
+    if (!response.ok) throw new Error(`${source}: ${response.status}`)
+    return context.decodeAudioData(await response.arrayBuffer())
+  }
+  const file = known.get(source) ?? load()
+  known.set(source, file)
+  return file
+}
+
 /** One playing sound. */
-export abstract class Sound {
+export abstract class Sound<State = CarState> {
   protected buffer: AudioBuffer | null = null
 
   constructor(
@@ -103,15 +121,13 @@ export abstract class Sound {
     protected readonly output: AudioNode,
   ) {}
 
-  abstract update(state: CarState): void
+  abstract update(state: State): void
   protected onLoad(): void {}
 
   async load(source: string): Promise<void> {
     const { context } = this
     try {
-      const response = await fetch(source)
-      if (!response.ok) throw new Error(`${source}: ${response.status}`)
-      this.buffer = await context.decodeAudioData(await response.arrayBuffer())
+      this.buffer = await read(context, source)
     } catch (error) {
       if (context.state !== 'closed') console.error('Sound not loaded', error) // the game goes on without it
       return
@@ -120,19 +136,19 @@ export abstract class Sound {
   }
 }
 
-export class LoopSound extends Sound {
+export class LoopSound<State = CarState> extends Sound<State> {
   private readonly gain: GainNode
   private readonly filter: BiquadFilterNode
   private player: AudioBufferSourceNode | null = null
 
-  constructor(context: AudioContext, output: AudioNode, private readonly spec: LoopSpec) {
+  constructor(context: AudioContext, output: AudioNode, private readonly spec: LoopSpec<State>) {
     super(context, output)
     this.gain = new GainNode(context, { gain: 0 })
     this.filter = new BiquadFilterNode(context, { type: 'lowpass', frequency: 20_000 })
     this.filter.connect(this.gain).connect(output)
   }
 
-  update(state: CarState): void {
+  update(state: State): void {
     const now = this.context.currentTime
     const { volume, pitch, lowPass } = this.spec
     this.gain.gain.setTargetAtTime(volume(state), now, REACTION)
@@ -147,14 +163,14 @@ export class LoopSound extends Sound {
   }
 }
 
-export class HitSound extends Sound {
+export class HitSound<State = CarState> extends Sound<State> {
   private readyAt = 0
 
-  constructor(context: AudioContext, output: AudioNode, private readonly spec: HitSpec) {
+  constructor(context: AudioContext, output: AudioNode, private readonly spec: HitSpec<State>) {
     super(context, output)
   }
 
-  update(state: CarState): void {
+  update(state: State): void {
     const { context, spec } = this
     const volume = spec.volume(state)
     if (volume <= 0 || !this.buffer || context.currentTime < this.readyAt) return
@@ -166,7 +182,7 @@ export class HitSound extends Sound {
   }
 }
 
-export function createSound(context: AudioContext, output: AudioNode, spec: SoundSpec): Sound {
+export function createSound<State = CarState>(context: AudioContext, output: AudioNode, spec: SoundSpec<State>): Sound<State> {
   const sound = spec.kind === 'loop' ? new LoopSound(context, output, spec) : new HitSound(context, output, spec)
   void sound.load(spec.source)
   return sound

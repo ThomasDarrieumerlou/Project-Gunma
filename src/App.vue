@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import GameView from './components/GameView.vue'
 import HomeMenu from './components/home/HomeMenu.vue'
 import './components/side-panel.css'
+import type { Rules } from './net/card'
+import { departure } from './lobby'
 import { loadMapList, type Course, type MapInfo } from './game/maps'
 import type { GameMode } from './game/race'
 
 const maps = shallowRef<MapInfo[]>([])
-const current = shallowRef<{ course: Course; mode: GameMode } | null>(null)
+const current = shallowRef<{ course: Course; mode: GameMode; /** With others. */ rules?: Rules } | null>(null)
 /** To find the same one on the satnav after a game. */
 const last = shallowRef<Course | null>(null)
 /** Another number: the same game, from its start. */
@@ -16,6 +18,12 @@ function play(course: Course, mode: GameMode) {
   current.value = { course, mode }
   last.value = course
 }
+watch(departure, (rules) => {
+  const courses = maps.value.flatMap((map) => map.stages.map((stage): Course => ({ map, stage })))
+  const course = courses.find(({ stage }) => stage.id === rules?.stage)
+  if (rules && course) current.value = { course, mode: rules.mode, rules }
+  round.value++ // the host may have changed the game while the player was still in the last one
+})
 const error = shallowRef<string | null>(null)
 
 const credits = computed(() => {
@@ -36,7 +44,7 @@ onMounted(async () => {
 <template>
   <main>
     <p v-if="error" class="message" role="alert">Les maps n'ont pas pu être chargées : {{ error }}</p>
-    <GameView v-else-if="current" :key="round" :course="current.course" :mode="current.mode" @quit="current = null" @reload="round++" />
+    <GameView v-else-if="current" :key="round" :course="current.course" :mode="current.mode" :rules="current.rules" @quit="current = null" @reload="round++" />
     <HomeMenu v-else-if="maps.length" :maps="maps" :last="last" @select="play" />
     <footer v-if="credits.length">
       Données modifiées :

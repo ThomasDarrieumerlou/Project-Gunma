@@ -92,7 +92,7 @@ export const coupe: VehicleSpec = {
     across: 0.52,
     up: 0.2,
     radius: 0.045,
-    backfire: { from: 0.62, most: 4, onShift: 0.55, file: '/sounds/backfire.wav' },
+    backfire: { from: 0.62, most: 4, onShift: 0.55, file: 'sounds/backfire.wav' },
   },
   damage: {
     withstands: 3,
@@ -113,12 +113,12 @@ export const coupe: VehicleSpec = {
   },
   sound: {
     recordings: [
-      { file: '/sounds/engine-idle.wav', rpm: 806, throttle: 'idle' },
-      { file: '/sounds/engine-on-1.wav', rpm: 3575, throttle: 'on' },
-      { file: '/sounds/engine-on-2.wav', rpm: 4944, throttle: 'on' },
-      { file: '/sounds/engine-on-3.wav', rpm: 5839, throttle: 'on' },
-      { file: '/sounds/engine-off-1.wav', rpm: 3392, throttle: 'off' },
-      { file: '/sounds/engine-off-2.wav', rpm: 3943, throttle: 'off' },
+      { file: 'sounds/engine-idle.wav', rpm: 806, throttle: 'idle' },
+      { file: 'sounds/engine-on-1.wav', rpm: 3575, throttle: 'on' },
+      { file: 'sounds/engine-on-2.wav', rpm: 4944, throttle: 'on' },
+      { file: 'sounds/engine-on-3.wav', rpm: 5839, throttle: 'on' },
+      { file: 'sounds/engine-off-1.wav', rpm: 3392, throttle: 'off' },
+      { file: 'sounds/engine-off-2.wav', rpm: 3943, throttle: 'off' },
     ],
   },
 }

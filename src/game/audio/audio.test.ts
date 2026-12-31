@@ -9,7 +9,7 @@ const idle: CarState = { rpm: 900, revs: 0.12, load: 0, speed: 0, rush: 0, gust:
 
 it('has a file for every sound', () => {
   const files = [...Object.values(carSounds).map(({ source }) => source), ...vehicles.flatMap(({ sound, exhaust }) => [exhaust.backfire.file, ...sound.recordings.map(({ file }) => file)])]
-  for (const file of files) expect(existsSync(`public${file}`), file).toBe(true)
+  for (const file of files) expect(existsSync(`public/${file}`), file).toBe(true)
 })
 
 it('plays each sound when it should', () => {

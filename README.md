@@ -17,6 +17,13 @@ npm run dev
 | `npm run build` | Version de production dans `dist/` |
 | `npm run build:map -- haruna` | Générer une map (sans nom : toutes) |
 
+## Mise en ligne
+
+Chaque `git push` sur `main` reconstruit le jeu et met à jour <https://thomasdarrieumerlou.github.io/Project-Gunma/>
+(`.github/workflows/pages.yml`). À faire une seule fois sur GitHub : Settings > Pages > Source > « GitHub Actions ». Si la construction échoue,
+l'ancienne version reste en ligne ; le détail est dans l'onglet Actions. Les fichiers de `public/` se chargent par un chemin sans `/` au début :
+le site est dans un sous-dossier.
+
 ## Structure
 
 ```
